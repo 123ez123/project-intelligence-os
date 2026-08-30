@@ -1,0 +1,73 @@
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Any, Protocol
+
+
+@dataclass(frozen=True)
+class ProviderUsageResult:
+    provider: str
+    model: str | None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    estimated_cost_cny: Decimal = Decimal("0")
+    actual_cost_cny: Decimal | None = None
+
+
+@dataclass(frozen=True)
+class LLMRequest:
+    prompt_version: str
+    input_data: dict[str, Any]
+    timeout_seconds: int
+    max_retries: int
+
+
+@dataclass(frozen=True)
+class LLMResponse:
+    output_data: dict[str, Any]
+    usage: ProviderUsageResult
+    raw_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class LLMProvider(Protocol):
+    """业务层只依赖这个合同，不直接依赖任何供应商 SDK。"""
+
+    async def request(self, request: LLMRequest) -> LLMResponse: ...
+
+    def normalize_error(self, error: Exception) -> str: ...
+
+
+@dataclass(frozen=True)
+class ImageSubmitRequest:
+    prompt: str
+    workflow: str | None
+    timeout_seconds: int
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class ImageTask:
+    provider_task_id: str
+    status: str
+    estimated_cost_cny: Decimal
+
+
+@dataclass(frozen=True)
+class ImageResult:
+    provider_task_id: str
+    result_url: str
+    usage: ProviderUsageResult
+
+
+class ImageProvider(Protocol):
+    async def submit(self, request: ImageSubmitRequest) -> ImageTask: ...
+
+    async def poll(self, provider_task_id: str) -> ImageTask: ...
+
+    async def cancel(self, provider_task_id: str) -> None: ...
+
+    async def get_result(self, provider_task_id: str) -> ImageResult: ...
+
+    def estimate_cost(self, request: ImageSubmitRequest) -> Decimal: ...
+
+    def normalize_error(self, error: Exception) -> str: ...
+

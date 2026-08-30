@@ -1,0 +1,153 @@
+# Project Intelligence OS — 项目长期记忆
+
+> 本文档是项目最高优先级的 Source of Truth。任何 Codex、Claude Code、子 Agent、新会话、功能开发、Bug 修复或架构调整开始前，必须先阅读本文档。
+>
+> 工作名“Project Intelligence OS”是 Phase 0 的描述性名称，不是已确认品牌名。
+
+## IMPORTANT — 长期目标锁定
+
+The current milestone must never replace, narrow, or redefine the long-term product vision.
+
+Temporary V0.x implementation choices must preserve a reasonable architectural path toward the long-term goal.
+
+The Long-Term Product Vision may only be changed when the user explicitly approves a product-direction change.
+
+Routine implementation work must never rewrite the long-term goal.
+
+如果未来需求与长期目标明显冲突，必须先指出冲突，并等待用户确认是否属于产品方向调整。
+
+# 1. Long-Term Product Vision
+
+打造一个可以长期自动运行的：
+
+**AI Project Intelligence + Test + Content Operating System**
+
+它同时是用户长期的 AI 项目情报研究员、项目测试员和内容编辑。完整闭环是：
+
+互联网持续自动发现 → 收集 → 去重 → 规则初筛 → AI 初筛 → 深度研究 → 判断是否值得测试 → 安全范围内自动测试 → 高成本/高风险人工批准 → 保存真实证据 → 进入私人项目知识库 → 根据 Persona 生成内容 → AI 味检查 → 事实核验 → 人工审核 → 发布 → 记录用户修改 → 学习用户表达与真实偏好 → 下一轮越来越懂用户。
+
+产品不是 AI 导航站、GitHub Trending 镜像、AI 新闻搬运站、README 翻译器、普通书签工具或无审核的社媒自动生成器。真正价值是：发现得早、筛选得准、研究得真实、测试有证据、内容有个人判断、可长期检索、越用越懂用户。
+
+# 2. Core Product Principles
+
+1. **发现得准**：不以抓取数量为成功，而以真正值得看为成功。
+2. **分析得真实**：明确区分 Official Claim、External Evidence、System Inference 和 Test Evidence。
+3. **测试有证据**：任何“实测”都必须有安装、运行、日志、截图或结构化报告佐证。
+4. **内容像真人**：有事实、有判断、有实用价值；禁止虚构经历、虚构测试和把推断写成事实。
+5. **越来越懂用户**：行为先记录为 Learning Event；长期 Persona 只能在多次证据形成 Suggestion 且用户批准后更新。
+6. **长期成本可控**：先规则后 LLM，Provider 使用可追踪，预算有硬上限，重试有限且付费请求幂等。
+
+长期不可违反的安全底线：陌生代码一律视为 **UNTRUSTED CODE**；安全策略与成本检查永远高于项目评分；GPU、付费 API、真实账号、私人 Token、敏感权限和生产环境默认必须人工批准。
+
+长期 UI 原则：**Complex system, simple surface.** 功能复杂度留在系统内部，界面复杂度不暴露给用户；每页有明确焦点和最多一个区域主操作，先给结论，再按需展开细节。
+
+# 3. Long-Term Target Experience
+
+用户不需要每天打开系统点击“开始”。系统应长期在后台持续发现、过滤、研究、判断、安全测试、保存证据，并通过 Telegram 和 Web 把真正值得关注的内容告诉用户。
+
+- Telegram 是主要遥控器：看 Top 5、深扒、收藏、忽略、发起/批准测试、生成内容、看系统状态，也能直接发 URL 或自然语言。
+- Web 是深度工作台：Dashboard、Projects、Test Lab、Content、Persona、Settings。
+- 用户主要负责：最终判断，批准高成本/高风险行为，修改内容，决定是否发布。
+- 核心感受：**“越用越懂我。”**
+
+# 4. Current Version Goal
+
+V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
+
+- 数据源仅：GitHub、Hacker News、Reddit。
+- 统一 Candidate，Project 与 Source/Mention 分离，同一项目多源聚合。
+- 先程序规则过滤，再用便宜模型初筛，高分项目才深度研究。
+- 默认每日 Telegram Top 5；数据库可保存更多项目。
+- Test Lab 支持 L1 静态核验和至少一个安全小型开源项目的 L2 Docker 沙箱实测；L3 必须人工批准。
+- 输出小红书草稿和 X 草稿，只进 Review / Publish Inbox，不自动发布。
+- AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
+- Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
+
+**当前里程碑：Phase 0**
+
+建立项目文档、工程骨架、基础 UI Shell、PostgreSQL 数据模型起点和可持久 Job System 起点。Phase 0 不接入真实数据源、LLM、Telegram、Docker 测试或 RunningHub。
+
+# 5. Current State
+
+- 2026-08-31 确认为 Empty Greenfield Project，无历史代码、无 Git 仓库、无旧数据。
+- Phase 0 已完成：长期文档、Web Shell、FastAPI、PostgreSQL/Alembic 基础、可持久 Job 状态机、Provider 合同和自动测试已建立。
+- 所有 Dashboard 数据都是标记清楚的 Phase 0 演示数据，不可当作真实采集/测试结果。
+
+# 6. Completed
+
+- 长期愿景、原则、目标体验、V0.1 边界和后续 Agent 入口规则已沉淀。
+- `DESIGN.md` 已锁定高密度专业工作台和 **Complex system, simple surface** 原则。
+- Dashboard Shell 与 Projects / Test Lab / Content / Persona / Settings 入口已建立，且演示数据已明确标注。
+- FastAPI 健康/就绪端点、PostgreSQL/Supabase 兼容模型和 Alembic 首次迁移已建立。
+- Job 幂等创建、状态转移、有限重试和重启恢复已有 4 个自动测试。
+- LLMProvider/ImageProvider 的可替换合同已建立，未接任何真实供应商。
+- 数据库迁移已实际完成一次升级与回退验证；前端构建、Lint、Python 编译和依赖安全审计已通过。
+
+# 7. Known Issues
+
+- 尚未接入真实 GitHub / HN / Reddit，也没有运行任何真实项目测试。
+- 当前前端是独立演示 Shell，尚未连接 FastAPI 和真实 PostgreSQL 数据。
+- V0.1 的 26 项业务验收标准大部分属于 Phase 1–10，Phase 0 只验收底座。
+- 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
+
+# 8. Next Milestone
+
+**Phase 1：GitHub Discovery 基础闭环**
+
+1. GitHub Candidate 采集。
+2. Project / ProjectSource 归一化与去重。
+3. Metric Snapshot 保存。
+4. Fork、Archived、重复、低信号、无关等程序规则过滤及原因记录。
+5. 发现 Job 的幂等、有限重试、重启恢复测试。
+
+# 9. Future Roadmap
+
+- Phase 1：GitHub Discovery、Project/Source、去重、Metric Snapshot、规则过滤。
+- Phase 2：AI Initial Screening、Research Engine、Dashboard 真实数据、Projects。
+- Phase 3：Telegram Daily Digest、URL Research、自然语言遥控起点。
+- Phase 4：Test Lab L1、Security Policy。
+- Phase 5：Docker L2 Sandbox、Claim Verification、Evidence。
+- Phase 6：Persona、Voice、Content Rules、Examples。
+- Phase 7：Content Engine、X/小红书草稿、AI Taste Check。
+- Phase 8：Content Version/Diff、Persona Learning Event/Suggestion。
+- Phase 9：RunningHub ImageProvider。
+- Phase 10：Discovery → Research → Test → Save → Content → Review 全链路回归。
+- 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
+
+# 10. Explicitly Out of Scope
+
+V0.1 明确不做：
+
+- X / Twitter 自动采集、Product Hunt、即刻、微信公众号采集、大规模 RSS。
+- WhatsApp、n8n 核心工作流、复杂 Multi-Agent 或 Workflow 可视化编辑器。
+- 自动社媒发布、公众号自动发布。
+- 公开注册、公开登录、会员、支付、社区、评论、排行榜、手机 App。
+- 复杂推荐算法、本地大模型、自建 GPU 集群、超前的大规模多租户优化。
+- 当前 Phase 0 还明确不做：任何真实采集、LLM 调用、Telegram 调用、Docker 执行、生图、真实内容生成。
+
+# 11. Decision Log
+
+## 2026-08-31 — 长期产品目标锁定
+
+- **决定**：以用户确认的“AI Project Intelligence + Test + Content Operating System”为长期目标，日常开发不得缩小或改写。
+- **依据**：用户正式需求第 0–5、57–65 节。
+
+## 2026-08-31 — 采用“前端工作台 + Python 业务 API”边界
+
+- **决定**：前端使用 React/Vinext 的 Sites-compatible Shell；核心业务使用 FastAPI/Python；持久数据目标为 PostgreSQL/Supabase 兼容。
+- **原因**：保持高密度 Web 交互体验，同时让采集、AI、Scheduler、测试 Worker 留在 Python 生态。前端预览的托管存储不成为业务 Source of Truth。
+
+## 2026-08-31 — Phase 0 表有意简化
+
+- **决定**：Phase 0 只建用户所有权占位、Project/Source/Metric、SystemJob、ProviderUsage 和 BudgetEvent 这些底座表；研究、测试、Persona、内容和素材表在进入对应 Phase 时根据真实查询需求建立。
+- **原因**：避免为“看起来专业”而建立大量无查询、无行为的空表，同时保留 `owner_id/user_id` 与后续多用户路径。
+
+## 2026-08-31 — 不在 Phase 0 引入 Redis
+
+- **决定**：用 PostgreSQL 保存 Job 状态和幂等键，调度器/执行器保持小而可替换。
+- **原因**：V0.1 优先降低运维复杂度；真实并发量证明有需要时再引入 Redis/正式队列。
+
+## 2026-08-31 — 锁定 Complex system, simple surface
+
+- **决定**：每页只保留明确焦点，每区最多一个 Primary Action；低频信息和次要操作进更多菜单、Drawer 或二级页，统一先给结论再展开细节。
+- **依据**：用户在 Phase 0 开发中补充并明确要求写入 `DESIGN.md` 的正式 UI / UX 原则。

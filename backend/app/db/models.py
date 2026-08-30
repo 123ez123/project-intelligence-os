@@ -1,0 +1,163 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    JSON,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.enums import BudgetEventType, JobStatus, JobType, ProjectStatus, SourceType
+from app.db.base import Base, IdMixin, TimestampMixin, utc_now
+
+
+def enum_column(enum_type: type, name: str) -> Enum:
+    """使用非原生 Enum，让 PostgreSQL 与测试用 SQLite 共用同一套模型。"""
+
+    return Enum(enum_type, name=name, native_enum=False, validate_strings=True)
+
+
+class User(IdMixin, TimestampMixin, Base):
+    __tablename__ = "users"
+
+    email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
+    display_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class Project(IdMixin, TimestampMixin, Base):
+    __tablename__ = "projects"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "canonical_url", name="uq_projects_owner_canonical_url"),
+        Index("idx_projects_owner_status", "owner_id", "status"),
+        Index("idx_projects_canonical_url", "canonical_url"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    canonical_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[ProjectStatus] = mapped_column(
+        enum_column(ProjectStatus, "project_status"), default=ProjectStatus.NEW, nullable=False
+    )
+    favorite: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+
+    sources: Mapped[list["ProjectSource"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    metric_snapshots: Mapped[list["ProjectMetricSnapshot"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+
+
+class ProjectSource(IdMixin, TimestampMixin, Base):
+    __tablename__ = "project_sources"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "source", "source_external_id", name="uq_project_sources_owner_source_external_id"
+        ),
+        Index("idx_project_sources_project_discovered", "project_id", "discovered_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    source: Mapped[SourceType] = mapped_column(enum_column(SourceType, "source_type"), nullable=False)
+    source_external_id: Mapped[str] = mapped_column(String(500), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    author: Mapped[str | None] = mapped_column(String(500))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    raw_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="sources")
+
+
+class ProjectMetricSnapshot(IdMixin, Base):
+    __tablename__ = "project_metric_snapshots"
+    __table_args__ = (Index("idx_metric_snapshots_project_captured", "project_id", "captured_at"),)
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    stars: Mapped[int | None] = mapped_column(Integer)
+    forks: Mapped[int | None] = mapped_column(Integer)
+    open_issues: Mapped[int | None] = mapped_column(Integer)
+    mentions_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    sources_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    raw_metrics: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="metric_snapshots")
+
+
+class SystemJob(IdMixin, TimestampMixin, Base):
+    __tablename__ = "system_jobs"
+    __table_args__ = (
+        UniqueConstraint("request_id", name="uq_system_jobs_request_id"),
+        UniqueConstraint("dedupe_key", name="uq_system_jobs_dedupe_key"),
+        Index("idx_system_jobs_status_created", "status", "created_at"),
+        Index("idx_system_jobs_lease", "status", "lease_expires_at"),
+    )
+
+    owner_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    job_type: Mapped[JobType] = mapped_column(enum_column(JobType, "job_type"), nullable=False)
+    status: Mapped[JobStatus] = mapped_column(
+        enum_column(JobStatus, "job_status"), default=JobStatus.QUEUED, nullable=False
+    )
+    request_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_retries: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    error_code: Mapped[str | None] = mapped_column(String(120))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    estimated_cost_cny: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"), nullable=False)
+    actual_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+
+
+class ProviderUsage(IdMixin, Base):
+    __tablename__ = "provider_usage"
+    __table_args__ = (
+        Index("idx_provider_usage_created", "created_at"),
+        Index("idx_provider_usage_reference", "reference_type", "reference_id"),
+    )
+
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(200))
+    input_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    output_tokens: Mapped[int | None] = mapped_column(BigInteger)
+    request_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    estimated_cost_cny: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"), nullable=False)
+    actual_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    reference_type: Mapped[str | None] = mapped_column(String(80))
+    reference_id: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class BudgetEvent(IdMixin, Base):
+    __tablename__ = "budget_events"
+    __table_args__ = (Index("idx_budget_events_user_created", "user_id", "created_at"),)
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    event_type: Mapped[BudgetEventType] = mapped_column(
+        enum_column(BudgetEventType, "budget_event_type"), nullable=False
+    )
+    amount_cny: Mapped[Decimal] = mapped_column(Numeric(12, 4), nullable=False)
+    job_id: Mapped[str | None] = mapped_column(ForeignKey("system_jobs.id", ondelete="SET NULL"))
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

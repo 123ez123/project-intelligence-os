@@ -1,0 +1,219 @@
+# ARCHITECTURE.md — 系统架构
+
+> 任何涉及架构、数据模型、Provider、Job、安全或部署的任务开始前，必须先读 `PROJECT_MEMORY.md` 和本文档。
+
+## 1. Current Repository Assessment
+
+- 初始状态：**Empty Greenfield Project**。
+- 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
+- 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
+- Phase 0 不接入真实 Provider，不执行陌生代码。
+
+## 2. Proposed Architecture
+
+```text
+Telegram Bot                 Web Workspace (React / Vinext)
+     |                                  |
+     +------------------ HTTP API ------+
+                                        |
+                               FastAPI Application
+                                        |
+       +----------------+---------------+------------------+
+       |                |               |                  |
+  Discovery         Research         Test Lab           Content
+  Engine            Engine           Orchestrator       Engine
+       |                |               |                  |
+       +----------- Domain Services / Policy -------------+
+                        |        |        |
+                  Job System  Budget   Provider Routers
+                        |        |        |
+                        +--- PostgreSQL -+
+                                 |
+             Scheduler / Worker Processes / Sandbox Worker
+                                 |
+                       Object/Evidence Storage
+```
+
+### 边界原则
+
+1. **UI 不保存核心状态**：Project、Job、批准、成本、测试证据以后端为准。
+2. **Route 不承载业务逻辑**：API Route 做验证、授权/所有权、调用 Service 和输出 Schema。
+3. **耗时行为全部 Job 化**：Discovery、Research、Test、Content、Image 不在请求内长时阻塞。
+4. **Provider 可替换**：业务只调用统一接口，不直接调用 OpenAI、RunningHub 等 SDK。
+5. **安全和成本是闸门**：评分只能提高候选优先级，不能越过 Security Policy、Cost Check 和 Approval。
+6. **n8n 不是核心依赖**：未来如用，只做外部服务胶水。
+
+## 3. 代码分区
+
+```text
+/
+├─ app/                     # Web 路由与页面
+├─ components/              # UI primitive 与产品组件
+├─ lib/                     # 前端小型共享逻辑
+├─ backend/
+│  ├─ app/
+│  │  ├─ api/             # FastAPI routes
+│  │  ├─ core/            # config / logging / enums
+│  │  ├─ db/              # session / models / migrations support
+│  │  ├─ jobs/            # job service / recovery / worker contracts
+│  │  ├─ providers/       # LLM/Image adapters（后续 Phase）
+│  │  ├─ prompts/         # 版本化 Prompt + schema（后续 Phase）
+│  │  ├─ services/        # domain services
+│  │  └─ main.py
+│  ├─ alembic/                 # PostgreSQL 迁移
+│  └─ tests/
+├─ docs/                    # 阶段计划与运行说明
+├─ PROJECT_MEMORY.md
+├─ DESIGN.md
+└─ ARCHITECTURE.md
+```
+
+## 4. 子系统边界
+
+### Frontend
+
+- 负责：扫描、比较、批准、查看证据、内容审核和 Persona Suggestion 确认。
+- 不负责：定时调度、付费幂等、测试执行、真实安全判断。
+
+### Backend / Domain Services
+
+- 负责核心状态机、业务规则、预算安全、幂等、事实分层与可追踪性。
+- 单用户 V0.1 也在核心实体保留 `owner_id/user_id`；暂不开发注册、公开登录和 RBAC。
+
+### Database
+
+- 生产目标 PostgreSQL，保持 Supabase 兼容。
+- 所有重要状态有时间戳；状态用 Enum/受控值，禁止散落 Magic String。
+- JSON 只存原始元数据、非稳定 Provider 细节或报告扩展；高频查询和约束字段用正式列。
+
+### Scheduler / Job System
+
+- Scheduler 只“提交 Job”，不在 Scheduler 回调中堆业务。
+- Job 状态：`QUEUED / RUNNING / WAITING_APPROVAL / SUCCEEDED / FAILED / CANCELLED`。
+- 每个付费/耗时请求有 `request_id` 和 `dedupe_key`；数据库唯一约束防止重复付费。
+- 重试上限是 Job 配置，不能无限循环。Provider timeout 、错误归一化和成本记录是统一责任。
+- 服务重启时，对超过 lease 的 `RUNNING` Job 执行可追踪恢复：未超重试上限则回到 `QUEUED`，否则 `FAILED`。
+
+### Provider Architecture
+
+`LLMProvider` 统一：`request`、timeout、retry limit、usage、estimated cost、error normalization。任务级 Router 将 Cheap / Reasoning / Writing 任务映射到 Provider + Model，业务不知道供应商 SDK。
+
+`ImageProvider` 统一：`submit / poll / cancel / get_result / normalize_error / estimate_cost`。V0.1 第一实现是 `RunningHubProvider`，但业务不写死。
+
+### Discovery
+
+- GitHub/HN/Reddit adapter 产生统一 Candidate，并把来源信息存入 ProjectSource/Mention。
+- 去重顺序：GitHub repo ID → canonical URL → normalized repository URL → domain → 有必要才用标题相似度。
+- 多源重复不丢弃，聚合为 `mentions_count / sources_count / recent_mentions` 趋势信号。
+- 程序规则过滤必须保存明确原因，然后才进 AI Initial Screening。
+
+### Research
+
+- 输出结构化报告，不是 README 翻译。
+- 每条关键结论带事实层：`OFFICIAL_CLAIM / EXTERNAL_EVIDENCE / SYSTEM_INFERENCE / TEST_EVIDENCE`。
+- Prompt 与输入/输出 Schema 放在 `backend/app/prompts/`，版本化，不散落于 Route。
+
+### Test Lab
+
+- L1：静态核验，可自动。
+- L2：只在高分 + Security Policy + Cost Check 通过时，由最小权限 Docker sandbox 执行；完成后销毁。
+- L3：GPU、付费 API、真实账号/凭据、生产、敏感权限默认必须人工批准。
+- 明确禁止/默认批准：privileged Docker、Docker Socket、宿主敏感目录、sudo、SSH key、浏览器 Cookie、私人文件/API key、真实数据库/账号、不必要局域网和异常系统权限。
+- 测试可信度 A/B/C/D 与测试层级分开记录；D 级绝不能写“我实测”。
+
+### Persona Learning
+
+- 三层记忆：Long-Term Persona（审批更新）、Style Memory（缓慢学习）、Recent Taste（可衰减）；以后增加 Audience Learning。
+- AI 原稿、用户最终稿、Diff 和 Learning Event 全部保留。
+- 单次修改只能改变近期上下文；长期规则需要多次证据 → Suggestion → 用户接受。
+
+### Content
+
+- 输入必须是 Research + Test + Evidence + Persona + Voice + Rules + 相似优秀样本，不接受“一个 URL 直接写帖子”。
+- 初稿后单独 AI Taste/Fact Gate，最多自动返修一次，禁止无限 self-rewrite。
+- V0.1 只生成 X/小红书草稿到 Review Inbox。
+
+### Telegram
+
+- Webhook 使用 Telegram update ID 作 dedupe key，重复 webhook 不重复创建付费 Job。
+- Bot action 只提交后端 Service/Job，不自己复制业务逻辑。
+
+### Cost Guard
+
+- 请求前核对任务估算与当日预算；预算不足进 `WAITING_APPROVAL` 或被阻止，不先调用后记账。
+- 请求后记录 provider/model/tokens/request count/estimated cost/actual cost/timestamp/reference。
+- 供应商重试次数和 Job 重试次数分开，但两者都必须有硬上限。
+
+## 5. Database Proposal
+
+### Phase 0 建表
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `users` | 单用户所有权起点 | email 唯一；V0.1 无公开注册 |
+| `projects` | 归一化项目 | owner_id；canonical_url；受控状态 |
+| `project_sources` | 源和 Mention | `(source, source_external_id)` 唯一 |
+| `project_metric_snapshots` | 趋势快照 | project_id + captured_at |
+| `system_jobs` | 耗时任务状态 | request_id 唯一；dedupe_key 部分/条件唯一概念 |
+| `provider_usage` | Provider 用量和成本 | provider/model/tokens/cost/reference |
+| `budget_events` | 预算预留/消耗/释放/调整 | user_id + event time |
+
+### 后续按 Phase 建表
+
+- Phase 2：`project_analysis`、`project_claims`。
+- Phase 4/5：`test_runs`、`test_artifacts`、`claim_verifications`。
+- 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
+- Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
+- Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
+- Phase 3：`telegram_actions`。
+
+不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
+
+## 6. API 起点
+
+- `GET /health`：进程健康，不隐藏错误。
+- `GET /ready`：依赖就绪检查（Phase 0 先检数据库）。
+- `GET /api/v1/system/overview`：Web Shell 的可扩展摘要合同（后续接真实数据）。
+- `POST /api/v1/jobs`：内部/受控创建 Job，必须带 request_id/dedupe_key。
+- `GET /api/v1/jobs/{id}`：查看持久 Job 状态。
+
+V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
+
+## 7. Phase Breakdown
+
+| Phase | 主要交付 | 验收重点 |
+| --- | --- | --- |
+| 0 | 文档、工程骨架、UI Shell、基础 DB、Job 起点 | 可运行、可迁移、幂等/重试/恢复有测试 |
+| 1 | GitHub Discovery / 去重 / 快照 / 规则 | 统一 Candidate、重复不重复项目、原因可追踪 |
+| 2 | AI 初筛 / Research / 真实 Dashboard | 严格 Schema、事实分层、Provider 异常/超时 |
+| 3 | Telegram / Digest / URL Research | Top 5、重复 webhook 幂等 |
+| 4 | L1 / Security Policy | 静态核验证据、安全闸门 |
+| 5 | L2 Sandbox / Claim | 最小权限、日志/截图/资源、Claim 验证 |
+| 6 | Persona/Voice/Rules/Examples | 稳定记忆与召回边界 |
+| 7 | X/小红书内容 / Quality Gate | 证据级别、AI 味、只返修一次 |
+| 8 | Version/Diff/Learning/Suggestion | 原稿/最终稿/Diff，长期 Persona 需批准 |
+| 9 | RunningHub ImageProvider | 异步提交/轮询/取结果/成本 |
+| 10 | 端到端回归 | 完整闭环 + 26 项 V0.1 成功标准 |
+
+## 8. Main Risks
+
+| 风险 | 影响 | 当前策略 |
+| --- | --- | --- |
+| 陌生代码执行 | 宿主泄密/被攻击 | 默认不执行；L2 之前建立安全/成本/沙箱三道闸 |
+| API 成本失控 | 重复付费/超预算 | DB 幂等键、硬预算、有限重试、使用追踪 |
+| 研究与实测混淆 | 信任资产受损 | 事实分层 + A–D 可信度 + Claim Verification |
+| 去重过度/不足 | 丢趋势或重复项目 | Project/Source 分离，确定性 ID 优先，多源作趋势信号 |
+| Persona 漂移 | “越用越不像我” | 三层记忆，长期变更必须 Suggestion + 批准 |
+| Provider 锁定 | 成本/质量无法调整 | 统一 LLMProvider/ImageProvider + Router |
+| 单用户写死 | 未来多用户需推倒 | 核心实体保留 owner_id/user_id，但不提前做 RBAC |
+| Phase 0 过度建设 | 延迟核心闭环 | 只建真实底座表/合同，其他随 Phase 演进 |
+
+## 9. Phase 0 Implementation Plan
+
+1. 建立五份必要项目文档和长期记忆规则。
+2. 建立前端工程和符合 `DESIGN.md` 的 Dashboard Shell，所有数据标明为演示。
+3. 建立 FastAPI 应用、健康/就绪检查、统一配置与异常输出起点。
+4. 建立 PostgreSQL SQLAlchemy 模型与 Alembic 首次迁移。
+5. 建立 Job 幂等创建、状态转移、有限重试与重启恢复服务。
+6. 测试 Job 幂等、重试和恢复；构建前端；扫描 Secret 与无关修改。
+
