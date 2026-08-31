@@ -164,6 +164,8 @@ Phase 13/14：GitHub/HN 真实只读试航成功，Reddit 未配置时保持单�
 
 Phase 15：API 与 Scheduler 双进程契约、Scheduler 单实例心跳和优雅停止已实现；Dashboard 现在能识别常驻进程未运行/停止/失联，而不是只看最近 Job。后端自动测试增至 117 项。
 
+Phase 16：`deployment-readiness` 会无 Secret 泄露地检查生产模式、PostgreSQL、API Token、HTTPS、Scheduler 和外部能力。当前环境结果为 `NOT_READY`，未启动伪生产常驻；后端自动测试增至 119 项。
+
 ## 目录说明
 
 ```text
@@ -179,7 +181,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 15 已完成私有 API、双进程部署契约和 Scheduler 持久心跳；真实 GPU、对象存储、LLM、Reddit OAuth 和 Docker L2 仍待补。
-- 下一步：做真实部署条件预检并在条件具备时启动 3–7 天连续运行，再按授权补 Reddit、PostgreSQL、Docker L2、RunningHub 和对象存储验收；继续保留人工 Ready / Publish 边界。
+- 当前：Phase 16 已完成真实部署条件预检，明确当前环境尚不可启动生产连续运行。
+- 下一步：先实现对象存储 Provider 与图片永久副本合同，再按授权补真实存储、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

@@ -319,6 +319,7 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 | 14 | 单用户 API 访问边界 | 私有工作台鉴权、健康检查和 Telegram webhook 最小暴露 |
 | 15 | 运行部署契约 | API/Scheduler 双进程、健康检查、重启策略和连续运行准备 |
 | 16 | 真实部署预检 | PostgreSQL/API/Secret/进程托管条件检查与连续运行启动 |
+| 17 | ObjectStorage Provider | 图片结果复制、内容哈希、永久路径与失败边界 |
 
 ## 8. Main Risks
 
@@ -459,3 +460,10 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 2. Scheduler runtime 以数据库心跳证明存活，新鲜租约拒绝第二实例，过期租约允许接管，优雅退出写 `stopped_at`。
 3. Dashboard 从真实心跳区分 `RUNNING / STOPPED / STALE / NOT_STARTED`，不以“曾经成功过一个 Job”冒充正在常驻。
 4. 真实受控短运行验证了心跳、双实例拒绝和优雅停止；3–7 天生产稳定性仍待外部运行条件具备。
+
+## 25. Phase 16 Deployment Readiness Boundary
+
+1. `deployment-readiness` 只检查配置形态和本机能力，不连接数据库、不发起外部请求、不输出 Secret。
+2. 核心试航要求 production、非占位 PostgreSQL、至少 32 字符 API Token、HTTPS WEB_ORIGIN 和有效 Scheduler 时间关系。
+3. Reddit/Telegram/LLM/RunningHub/Docker/Object Storage 分开报告；核心 GitHub/HN 可用不等于完整 V0.1 外部能力已验收。
+4. 当前主机结果为 `NOT_READY`，因此没有启动伪生产常驻。

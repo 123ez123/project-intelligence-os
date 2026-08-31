@@ -36,6 +36,7 @@ from app.content.service import queue_content_draft
 from app.content.worker import process_content_jobs
 from app.assets.worker import process_image_jobs
 from app.infra.readiness import collect_readiness
+from app.infra.deployment_readiness import collect_deployment_readiness
 from app.discovery.worker import process_discovery_jobs
 from app.scheduler.service import ensure_discovery_schedules, enqueue_due_schedules
 from app.scheduler.runtime import (
@@ -111,6 +112,10 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "phase11-readiness",
         help="只读检查 PostgreSQL、Docker、RunningHub 和对象存储条件，不发起真实调用",
+    )
+    commands.add_parser(
+        "deployment-readiness",
+        help="只读检查生产 API、Scheduler 和 V0.1 外部能力部署条件",
     )
     scheduler_tick = commands.add_parser(
         "scheduler-tick",
@@ -593,6 +598,12 @@ async def phase11_readiness() -> int:
     return 0 if report["status"] == "READY" else 1
 
 
+async def deployment_readiness() -> int:
+    report = collect_deployment_readiness(get_settings())
+    print(json.dumps(report, ensure_ascii=False))
+    return 0 if report["core_ready"] else 1
+
+
 async def _run_scheduler_cycle(*, process_limit: int, process_jobs: bool = True) -> tuple[dict, int]:
     if not 1 <= process_limit <= 100:
         raise ValueError("--process-limit must be between 1 and 100")
@@ -714,6 +725,8 @@ async def async_main() -> int:
         return await process_images(args.limit)
     if args.command == "phase11-readiness":
         return await phase11_readiness()
+    if args.command == "deployment-readiness":
+        return await deployment_readiness()
     if args.command == "scheduler-tick":
         return await scheduler_tick(process_limit=args.process_limit)
     if args.command == "scheduler-serve":
