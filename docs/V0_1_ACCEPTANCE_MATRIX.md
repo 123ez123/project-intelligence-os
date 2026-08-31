@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 21 已完成。对象存储合同、Worker、证据感知空状态、Settings 归档可观测性和 Dashboard 防回流均已落地；真实 S3/R2 上传、读取回验、账单和连续生产运行仍未验收。
+当前实现里程碑：Phase 22 已完成。对象存储合同、Worker、证据感知空状态、Settings 归档可观测性、Dashboard 防回流和 Jobs owner 隔离均已落地；真实 S3/R2 上传、读取回验、账单和连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -36,10 +36,10 @@
 | 21 | GPU / 昂贵任务需批准 | CONTROLLED_VERIFIED | GPU 自动预算 ¥0，图片请求先 `WAITING_APPROVAL`。 |
 | 22 | 高风险代码不因高分直接执行 | CONTROLLED_VERIFIED | Security Policy 高于评分，L2 三道闸门测试通过。 |
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
-| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过。 |
-| 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测。 |
+| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Jobs API 读取同时绑定配置 owner。 |
+| 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测；跨 owner 幂等冲突不会返回既有任务。 |
 | 26 | 核心页面遵守 DESIGN.md | CONTROLLED_VERIFIED | 列表只保留判断字段，详情进 Drawer；空状态区分真实原因；归档低频信息只进 Settings；已忽略/拒绝项目不进入 Dashboard 今日重点；前端 Lint/生产构建已通过。 |
 
 ## 当前结论
 
-实现层面的主闭环已经建立，Phase 12 补上了此前最关键的“无人值守入口”和三来源统一采集，Phase 17/18 补上了图片永久归档的合同与 Worker 后处理。当前后端自动测试为 137 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：至少 #10 需要真实 Docker，#1 需要连续运行证据，真实 Telegram、LLM、RunningHub 和 S3/R2 对象存储也分别依赖用户授权配置。下一步应先做低风险真实对象存储试航；没有凭据时继续运行可观测性，不宣称真实上传。
+实现层面的主闭环已经建立，Phase 12 补上了此前最关键的“无人值守入口”和三来源统一采集，Phase 17/18 补上了图片永久归档的合同与 Worker 后处理，Phase 22 收紧了 Jobs owner 与 Dashboard 数据边界。当前后端自动测试为 145 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：至少 #10 需要真实 Docker，#1 需要连续运行证据，真实 Telegram、LLM、RunningHub 和 S3/R2 对象存储也分别依赖用户授权配置。下一步应先做低风险真实对象存储试航；没有凭据时继续运行可观测性，不宣称真实上传。

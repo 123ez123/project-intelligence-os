@@ -75,7 +75,7 @@ from app.core.config import get_settings
 from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
 from app.db.models import GeneratedAsset, Project, SystemJob, TestRun
 from app.db.session import get_session
-from app.jobs.service import create_job
+from app.jobs.service import JobIdempotencyConflict, create_job
 from app.content.queries import (
     load_content_workspace,
     load_owned_draft,
@@ -109,7 +109,7 @@ from app.test_lab.queries import load_test_lab_snapshot, load_test_run_bundle
 from app.test_lab.l2_service import queue_l2_verification
 from app.test_lab.sandbox import L2GateRejected
 from app.test_lab.service import queue_l1_verification
-from app.users.service import find_owner_by_email
+from app.users.service import ensure_owner, find_owner_by_email
 from app.storage.queries import load_asset_archive_status
 
 
@@ -309,21 +309,46 @@ async def ready(session: AsyncSession = Depends(get_session)) -> ReadyResponse:
 async def submit_job(
     payload: JobCreate, session: AsyncSession = Depends(get_session)
 ) -> JobCreateResponse:
-    result = await create_job(
+    settings = get_settings()
+    # 通用 Jobs API 也必须绑定配置的单一 owner；首次使用时才创建本地 owner。
+    owner = await ensure_owner(
         session,
-        job_type=payload.job_type,
-        request_id=payload.request_id,
-        dedupe_key=payload.dedupe_key,
-        payload=payload.payload,
-        max_retries=payload.max_retries,
-        estimated_cost_cny=payload.estimated_cost_cny,
+        email=settings.app_owner_email,
+        display_name=settings.app_owner_display_name,
     )
+    try:
+        result = await create_job(
+            session,
+            job_type=payload.job_type,
+            request_id=payload.request_id,
+            dedupe_key=payload.dedupe_key,
+            payload=payload.payload,
+            owner_id=owner.id,
+            max_retries=payload.max_retries,
+            estimated_cost_cny=payload.estimated_cost_cny,
+        )
+    except JobIdempotencyConflict as exc:
+        # 全局唯一键暂不允许不同 owner 复用；对外返回明确冲突，而不是泄露任务详情或 500。
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "JOB_IDEMPOTENCY_CONFLICT", "message": "Job idempotency key is already in use"},
+        ) from exc
     return JobCreateResponse(created=result.created, job=JobRead.model_validate(result.job))
 
 
 @router.get("/api/v1/jobs/{job_id}", response_model=JobRead, tags=["jobs"])
 async def get_job(job_id: str, session: AsyncSession = Depends(get_session)) -> JobRead:
-    job = await session.scalar(select(SystemJob).where(SystemJob.id == job_id))
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    # 不存在配置 owner 时，或任务属于其他 owner/历史无 owner 任务时，统一隐藏为 404。
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
+    job = await session.scalar(
+        select(SystemJob).where(
+            SystemJob.id == job_id,
+            SystemJob.owner_id == owner.id,
+        )
+    )
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
     return JobRead.model_validate(job)
@@ -453,7 +478,6 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
                 id=latest_job.id,
                 job_type=latest_job.job_type,
                 completed_at=latest_job.completed_at,
-                result=latest_job.result,
             )
             if latest_job
             else None

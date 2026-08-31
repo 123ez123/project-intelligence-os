@@ -63,7 +63,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 21（归档可观测性与 Dashboard 已忽略项目防回流已完成；真实外部基础设施仍待授权验收）**
+**当前实现里程碑：Phase 22（Jobs owner 隔离与 Dashboard Provider 结果脱敏已完成；真实外部基础设施仍待授权验收）**
 
 完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的可选永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 S3/R2 上传、真实 Docker L2 或 3–7 天连续运行证据；下一重点是低风险真实对象存储试航，若没有授权凭据则继续积累运行可观测性。
 
@@ -86,7 +86,8 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 18 已把归档接入图片 Worker 的可选后处理，并保留独立 `archive-assets` 补偿命令；归档成功/失败单独统计，归档失败不会把已成功生图改成失败。当前后端测试总数为 137 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建均已通过。
 - Phase 19 已统一 Projects、Test Lab、Content、Persona 的证据感知空状态：未配置、连接失败、缺少前置证据和筛选无结果使用不同短文案；每个空状态最多一个下一步入口，不填充演示数据。
 - Phase 20 已把 Settings 从占位页变成只读归档状态页：区分未配置、已配置待验证和需要关注，并展示互不误导的待处理、有效租约、可重试、停止重试和已归档计数，不返回 Secret、临时 URL 或错误原文。
-- Phase 21 已在 Dashboard 查询阶段排除 `IGNORED` / `REJECTED` 项目，避免用户明确否定的项目重新进入“今天最值得看”。当前后端测试总数为 141 项。
+- Phase 21 已在 Dashboard 查询阶段排除 `IGNORED` / `REJECTED` 项目，避免用户明确否定的项目重新进入“今天最值得看”。
+- Phase 22 已让通用 Jobs API 在写入和读取时绑定配置 owner，跨 owner 幂等冲突不返回既有任务；Dashboard 最近任务摘要不再返回原始 Provider result 或临时签名 URL。当前后端测试总数为 145 项，前端 Lint 和生产构建通过。
 
 # 6. Completed
 
@@ -179,7 +180,8 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 19：证据感知空状态与单一下一步引导，避免真实空数据被误解为系统未实现。
 - Phase 20：Settings 归档状态结论与待处理、租约、失败、停止重试、已归档计数。
 - Phase 21：Dashboard 信任边界修复，已忽略/拒绝项目不回流到今日重点。
-- Phase 22：低风险真实对象存储试航；若没有凭据则继续连续运行可观测性。
+- Phase 22：Jobs owner 隔离与 Dashboard Provider 结果脱敏。
+- Phase 23：低风险真实对象存储试航；若没有凭据则继续连续运行可观测性。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope

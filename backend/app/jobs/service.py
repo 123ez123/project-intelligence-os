@@ -15,6 +15,10 @@ class InvalidJobTransition(ValueError):
     pass
 
 
+class JobIdempotencyConflict(ValueError):
+    """同一幂等键已经属于其他 owner，不能把任务跨 owner 复用。"""
+
+
 @dataclass(frozen=True)
 class JobCreationResult:
     job: SystemJob
@@ -42,11 +46,23 @@ async def create_job(
     两者都有数据库唯一约束，避免服务重启或重复 webhook 造成重复付费。
     """
 
-    existing = await session.scalar(
-        select(SystemJob).where(
-            (SystemJob.request_id == request_id) | (SystemJob.dedupe_key == dedupe_key)
+    idempotency_filter = (SystemJob.request_id == request_id) | (SystemJob.dedupe_key == dedupe_key)
+    if owner_id is None:
+        # 兼容内部旧调用：没有 owner 的任务仍沿用历史上的全局幂等语义。
+        existing = await session.scalar(select(SystemJob).where(idempotency_filter))
+    else:
+        # 有 owner 的调用必须先在 owner 范围内查找，避免把另一个用户的任务当成自己的结果。
+        existing = await session.scalar(
+            select(SystemJob).where(idempotency_filter, SystemJob.owner_id == owner_id)
         )
-    )
+        if existing is None:
+            # 当前数据库仍对 request_id/dedupe_key 使用全局唯一约束，尚未支持不同 owner
+            # 使用相同键创建两条记录。显式返回业务冲突，避免后续 INSERT 变成 500。
+            conflicting = await session.scalar(select(SystemJob).where(idempotency_filter))
+            if conflicting is not None:
+                raise JobIdempotencyConflict(
+                    "request_id or dedupe_key is already used by another owner"
+                )
     if existing:
         return JobCreationResult(job=existing, created=False)
 
@@ -66,11 +82,19 @@ async def create_job(
     except IntegrityError:
         # 两个 worker 同时提交时，最后一道数据库唯一约束会拦住重复。
         await session.rollback()
-        existing = await session.scalar(
-            select(SystemJob).where(
-                (SystemJob.request_id == request_id) | (SystemJob.dedupe_key == dedupe_key)
+        if owner_id is None:
+            existing = await session.scalar(select(SystemJob).where(idempotency_filter))
+        else:
+            existing = await session.scalar(
+                select(SystemJob).where(idempotency_filter, SystemJob.owner_id == owner_id)
             )
-        )
+            if existing is None:
+                # 并发提交时，另一个 owner 可能刚刚抢先写入全局唯一键；转成可识别的业务错误。
+                conflicting = await session.scalar(select(SystemJob).where(idempotency_filter))
+                if conflicting is not None:
+                    raise JobIdempotencyConflict(
+                        "request_id or dedupe_key is already used by another owner"
+                    )
         if existing is None:
             raise
         return JobCreationResult(job=existing, created=False)

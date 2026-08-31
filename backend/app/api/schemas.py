@@ -146,7 +146,6 @@ class LatestJobSummary(BaseModel):
     id: str
     job_type: JobType
     completed_at: datetime | None
-    result: dict[str, Any] | None
 
 
 class AutomationSummary(BaseModel):
