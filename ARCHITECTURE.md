@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；当前没有真实 GPU 任务或对象存储，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
+- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令。当前没有真实 GPU 任务或 S3/R2 上传，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 
 ## 2. Proposed Architecture
@@ -63,6 +63,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 │  │  ├─ test_lab/        # L1/L2、安全策略、沙箱合同、证据与 Worker
 │  │  ├─ content/         # 草稿入队、证据快照、质量门、Review Inbox 与 Worker
 │  │  ├─ budget/          # 事前预留、释放与结算
+│  │  ├─ storage/         # 对象存储合同、S3/R2 适配和图片归档服务
 │  │  └─ main.py
 │  ├─ alembic/                 # PostgreSQL 迁移
 │  └─ tests/
@@ -177,6 +178,13 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 - 供应商重试次数和 Job 重试次数分开，但两者都必须有硬上限。
 - 当日已占用金额按 `RESERVED - RELEASED + CONSUMED + ADJUSTED` 计算；超预算的 Job 直接进 `WAITING_APPROVAL`。输出格式错误时 Provider 已可能产生费用，会保守记账而不当作免费失败。
 
+### Object / Evidence Storage
+
+- `ObjectStorageProvider` 是可替换合同；业务层不直接依赖 S3 SDK，当前适配器兼容 S3/R2 的 `PutObject`。
+- Generated Asset 的 `result_url` 只是供应商结果线索；成功归档后才写入 `storage_path` 和内容完整性字段，未配置时保持为空。
+- 归档 Worker 先用数据库条件更新领取五分钟租约，再执行下载/上传；允许域名、HTTPS、图片类型和大小上限在下载层强制执行。
+- 归档失败最多三次并保存脱敏错误；归档属于生图成功后的后处理，不得把 `SUCCEEDED` 覆盖为 `FAILED`。
+
 ## 5. Database Proposal
 
 ### Phase 0 建表
@@ -271,6 +279,17 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
+### Phase 17/18 增量
+
+| 表 / 字段 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `generated_assets.storage_attempt_count / storage_lease_expires_at` | 归档尝试次数与跨 Worker 租约 | 最多 3 次；旧尝试计数条件更新，避免重复外部 I/O |
+| `generated_assets.storage_path` | 项目自有永久副本路径 | 只有对象存储返回成功后填写；临时 `result_url` 不替代它 |
+| `generated_assets.content_sha256 / content_type / size_bytes` | 永久副本完整性元数据 | SHA-256 必须由下载字节计算，并传给对象存储校验字段/metadata |
+| `generated_assets.storage_error_code / storage_error_message` | 受控归档错误观察 | 只保存脱敏错误；归档失败不改写生图 `SUCCEEDED` |
+
+Phase 18 不新增图片主状态。`image-process-assets` 在对象存储配置完整时可执行成功图片归档；`archive-assets` 是不提交/轮询生图任务的独立补偿入口。
+
 ## 6. API 起点
 
 - `GET /health`：进程健康，不隐藏错误。
@@ -295,6 +314,7 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 - `GET /api/v1/content/drafts/{id}` 同时返回版本历史和该草稿 Learning Event；Ready 端点要求客户端传入期望版本号。
 - `POST /api/v1/content/drafts/{id}/assets`、`POST /api/v1/assets/{id}/approve`、`GET /api/v1/assets/{id}`、取消和人工核对端点：Phase 9 Generated Asset 合同。
 - `image-process-assets`：Phase 9 已批准图片任务的单次提交/轮询 Worker 入口。
+- `archive-assets`：Phase 17/18 受控处理成功但尚未永久归档的图片；不发起 RunningHub 请求。
 
 Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，未配置 Token 时 fail closed；Telegram webhook 使用独立 Secret + allowlist，健康/就绪端点仅供平台探测。
 
@@ -320,6 +340,8 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 | 15 | 运行部署契约 | API/Scheduler 双进程、健康检查、重启策略和连续运行准备 |
 | 16 | 真实部署预检 | PostgreSQL/API/Secret/进程托管条件检查与连续运行启动 |
 | 17 | ObjectStorage Provider | 图片结果复制、内容哈希、永久路径与失败边界 |
+| 18 | 图片归档 Worker | 可选自动归档、独立补偿命令、生图/归档状态隔离 |
+| 19 | 真实试航 / 可观测性 | 有凭据时低风险 S3/R2 上传回验；无凭据时继续记录运行指标 |
 
 ## 8. Main Risks
 
@@ -467,3 +489,26 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 2. 核心试航要求 production、非占位 PostgreSQL、至少 32 字符 API Token、HTTPS WEB_ORIGIN 和有效 Scheduler 时间关系。
 3. Reddit/Telegram/LLM/RunningHub/Docker/Object Storage 分开报告；核心 GitHub/HN 可用不等于完整 V0.1 外部能力已验收。
 4. 当前主机结果为 `NOT_READY`，因此没有启动伪生产常驻。
+
+## 26. Phase 17 Object Storage Boundary
+
+1. `ObjectStorageProvider` 抽象永久副本写入，当前 `S3ObjectStorageProvider` 使用 S3/R2 兼容的 `PutObject`，并发送 SHA-256 checksum 与 metadata。
+2. 归档前固定下载源边界：HTTPS、允许域名、PNG/JPEG/WebP 和最大字节数；拒绝重定向、超限和其他类型。
+3. 数据库条件更新领取归档租约后才进行外部下载/上传；租约过期可由下一轮补偿，单资产最多 3 次。
+4. `storage_path` 为空表示没有永久副本。当前只完成迁移、合同和受控替身验证，真实 S3/R2 bucket、读回验收和账单核对尚未执行。
+
+## 27. Phase 18 Asset Archive Worker Boundary
+
+1. 图片 Worker 将归档作为可选后处理：对象存储、HTTP 客户端和允许域名都具备时自动处理成功图片，否则保持 Phase 9 生图流程不变。
+2. `archive-assets` 是独立补偿入口，只扫描 `SUCCEEDED` 且未归档资产，不提交、轮询或重试 RunningHub 生图任务。
+3. Worker 返回 `archived` 与 `archive_failed` 独立计数；归档失败只写受控错误并保留 `GeneratedAssetStatus.SUCCEEDED`，不得覆盖生图成功或诱发额外付费。
+4. Phase 18 通过 137 项后端自动测试，以及 SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建；这些结果不等于真实上传或生产连续稳定性。
+
+## 28. Phase 19 Evidence-Aware Empty State Boundary
+
+1. Projects、Test Lab、Content 和 Persona 必须区分：后端未配置、连接失败、真实无数据、筛选无结果或缺少前置证据。
+2. 空状态不填充 Demo；短文案先说明当前缺失结论，每个区域最多一个下一步入口。
+3. Content 缺 Persona 时引导 Persona，缺研究/测试合格项目时引导 Projects；低频原因不常驻主列表。
+4. 这一阶段只改信息表达和导航，不放宽研究、测试、成本、审批或发布边界。
+
+下一里程碑为 Phase 20：在用户授权和最小权限配置具备时进行一次低风险真实 S3/R2 上传、SHA-256/metadata 回验；否则继续运行并观察 Scheduler、归档租约和失败计数，不宣称真实上传。

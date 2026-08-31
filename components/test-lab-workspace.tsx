@@ -14,6 +14,7 @@ import { useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { WorkspaceEmptyState } from '@/components/workspace-empty-state';
 import {
   Sheet,
   SheetContent,
@@ -185,6 +186,26 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
     : {};
   const findingGroups = groupFindings(detail?.findings ?? []);
 
+  if (result.state === 'unconfigured' || result.state === 'error') {
+    return (
+      <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <div className="mb-6">
+          <p className="mb-2 text-xs font-medium text-primary">TEST LAB · 安全优先</p>
+          <h1 className="text-2xl font-semibold tracking-tight">先判断能不能测</h1>
+          <p className="mt-1 text-sm text-muted-foreground">默认只做 L1；只有通过三道闸门的小项目才能进入 L2 沙箱。</p>
+        </div>
+        <WorkspaceEmptyState
+          icon={CircleAlert}
+          variant={result.state === 'unconfigured' ? 'warning' : 'error'}
+          title={result.state === 'unconfigured' ? 'Test Lab 尚未配置后端' : 'Test Lab 暂时无法读取'}
+          description={result.state === 'unconfigured'
+            ? '当前缺少 API 地址，无法读取真实核验任务。'
+            : '后端连接失败，已有任务状态未知；恢复连接后再查看。'}
+        />
+      </main>
+    );
+  }
+
   return (
     <>
       <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -218,14 +239,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
           {notice ? <output className="mt-3 block text-xs text-muted-foreground">{notice}</output> : null}
         </section>
 
-        {result.state === 'error' || result.state === 'unconfigured' ? (
-          <section className="rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-5 py-9 text-center">
-            <CircleAlert className="mx-auto mb-3 size-5 text-amber-300" aria-hidden="true" />
-            <h2 className="text-sm font-medium">Test Lab 后端暂未连接</h2>
-            <p className="mt-1 text-xs text-muted-foreground">连接 FastAPI 后才会显示真实核验任务和报告。</p>
-          </section>
-        ) : (
-          <div className="space-y-6">
+        <div className="space-y-6">
             {queue.length ? (
               <section>
                 <div className="mb-3 flex items-center justify-between">
@@ -283,15 +297,17 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg border border-border bg-card px-5 py-10 text-center">
-                  <ShieldCheck className="mx-auto mb-3 size-5 text-muted-foreground" aria-hidden="true" />
-                  <h3 className="text-sm font-medium">还没有静态核验报告</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">选择一个 GitHub 项目开始；系统只读公开文件。</p>
-                </div>
+                <WorkspaceEmptyState
+                  icon={ShieldCheck}
+                  title="还没有核验记录"
+                  description={data?.available_projects.length
+                    ? '当前缺少 L1 静态核验；从上方选择项目开始。'
+                    : '当前缺少可核验项目；先从 Projects 选择一个真实项目。'}
+                  action={!data?.available_projects.length ? { href: '/projects', label: '查看 Projects' } : undefined}
+                />
               )}
             </section>
           </div>
-        )}
       </main>
 
       <Sheet open={selectedRun !== null} onOpenChange={(open) => !open && setSelectedRun(null)}>

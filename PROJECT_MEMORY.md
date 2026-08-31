@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 16（部署条件预检已完成且当前为 NOT_READY；对象存储和真实基础设施验收待补）**
+**当前实现里程碑：Phase 19（证据感知空状态 UX 已完成；真实对象存储和其他外部基础设施仍待授权验收）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重和数据库持久化 Scheduler。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、对象存储永久副本或真实 Docker L2；下一重点是连续运行证据与具备条件后的真实基础设施验收。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的可选永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 S3/R2 上传、真实 Docker L2 或 3–7 天连续运行证据；下一重点是低风险真实对象存储试航，若没有授权凭据则继续积累运行可观测性。
 
 # 5. Current State
 
@@ -82,6 +82,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 9 已实现：RunningHubProvider、异步 Generated Asset、GPU ¥0 批准闸门、V2 查询、未知提交保护、取消核对和成本追踪已建立。
 - Phase 12 已实现：HN/Reddit 官方 API Adapter、统一 Candidate、跨来源 Project/Source 去重、持久化日程和重启补跑已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
+- Phase 17 已完成 ObjectStorageProvider、S3/R2 兼容 PutObject 适配器、HTTPS 允许域名/类型/大小校验、内容 SHA-256、五分钟归档租约和最多三次失败收敛；`archive-assets` CLI 可受控补偿。合同、迁移和受控替身已验证，但没有真实 S3/R2 bucket、图片下载/上传回验或账单验收。
+- Phase 18 已把归档接入图片 Worker 的可选后处理，并保留独立 `archive-assets` 补偿命令；归档成功/失败单独统计，归档失败不会把已成功生图改成失败。当前后端测试总数为 137 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建均已通过。
+- Phase 19 已统一 Projects、Test Lab、Content、Persona 的证据感知空状态：未配置、连接失败、缺少前置证据和筛选无结果使用不同短文案；每个空状态最多一个下一步入口，不填充演示数据。
 
 # 6. Completed
 
@@ -116,6 +119,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 14 已增加生产 API fail-closed Bearer、Sites 同源服务端代理和 Telegram webhook 独立验签边界；后端测试总数增至 115 项。
 - Phase 15 已增加 Scheduler 单实例租约、持久心跳、优雅停止和 Dashboard runner state；真实受控运行验证了双实例拒绝与停止落库，后端测试总数增至 117 项。
 - Phase 16 已增加无 Secret 泄露的部署预检；当前实测因 development、占位 PostgreSQL、缺 API Token 和非 HTTPS WEB_ORIGIN 为 `NOT_READY`，后端测试总数增至 119 项。
+- Phase 17/18 对象存储合同、归档租约、受控 CLI 和图片 Worker 后处理已完成；后端自动测试总数增至 137 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建均通过，但真实 S3/R2 上传仍未验收。
 
 # 7. Known Issues
 
@@ -137,16 +141,18 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
 - 当前没有真实 RunningHub Key、工作流、GPU 任务或对象存储；Phase 9 仅使用受控 Fake HTTP/Provider 验证，不宣称真实生图或真实成本已验收。
+- Phase 17/18 的对象存储路径只完成合同、租约、CLI 和受控 Worker 验证；没有授权的 S3/R2 配置时 `storage_path` 必须保持为空，不能把临时 `result_url` 当成永久证据，也不得宣称真实上传已完成。
+- 图片归档虽然可由 `image-process-assets` 可选触发，也可由 `archive-assets` 独立补偿，但它是生图成功后的后处理；归档失败只进入归档错误/计数，不覆盖 `GeneratedAssetStatus.SUCCEEDED`。
 
 # 8. Next Milestone
 
-**Phase 17：对象存储合同与图片永久副本**
+**Phase 20：低风险真实对象存储试航 / 可观测性连续运行**
 
-1. 为 Generated Asset 增加可替换 ObjectStorage Provider，成功图片必须能从临时 Provider URL 复制到永久路径。
-2. 没有对象存储配置时如实保持 `storage_path` 为空，不把临时 URL 冒充永久证据。
-3. 继续保留真实存储、Docker L2、RunningHub 与付费 Provider 的人工授权边界。
+1. 若用户提供最小权限 S3/R2 bucket、endpoint 和凭据，先执行一次受控图片上传、SHA-256 与 metadata 回验；不扩展权限，不把一次成功写成生产稳定性。
+2. 若暂时没有对象存储凭据，则继续运行可观测性：记录 Scheduler 心跳、来源成功/失败隔离、图片归档待处理/失败计数和租约接管，不伪造上传结果。
+3. 真实 Docker L2、PostgreSQL、RunningHub、LLM、Telegram 和 3–7 天连续运行仍按各自授权和环境条件单独验收。
 
-26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，三来源自动发现见 `docs/PHASE_12_DISCOVERY_AUTOMATION.md`。下一步先取得低风险真实运行证据，再按环境条件补 PostgreSQL、Docker L2、RunningHub GPU 和对象存储验收。
+26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 17–19 细节见对应阶段文档。下一步只能在条件具备时推进低风险真实对象存储试航；没有凭据时继续可观测性运行。
 
 # 9. Future Roadmap
 
@@ -167,6 +173,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 15：API/Scheduler 部署契约、健康/重启策略与连续运行准备。
 - Phase 16：真实部署预检和 3–7 天连续运行启动（按环境条件执行）。
 - Phase 17：对象存储 Provider、永久副本和资产证据完整性。
+- Phase 18：图片 Worker 可选自动归档、独立归档补偿命令和生图/归档状态隔离。
+- Phase 19：证据感知空状态与单一下一步引导，避免真实空数据被误解为系统未实现。
+- Phase 20：低风险真实对象存储试航；若没有凭据则继续连续运行可观测性。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope
@@ -276,3 +285,15 @@ V0.1 明确不做：
 - **决定**：Scheduler 只提交持久化 Job，Worker 执行业务；重启错过多个周期时只补一个 Job，随后把游标推进到未来。
 - **决定**：Dashboard 只显示自动采集结论和来源数，详细状态留在 Job/后续详情，继续遵守 **Complex system, simple surface**。
 - **事实边界**：HN/Reddit 已通过受控 HTTP 测试，真实 GitHub/HN 试航和 3–7 天常驻记录属于 Phase 13；Reddit 真实读取需要用户 OAuth 授权。
+
+## 2026-09-01 — Phase 17 对象存储只建立永久副本合同
+
+- **决定**：Generated Asset 的临时 `result_url` 不能当永久证据；归档必须经过可替换 ObjectStorageProvider，并把 SHA-256、MIME 类型、大小和永久路径写回资产。
+- **决定**：下载仅接受 HTTPS 允许域名、PNG/JPEG/WebP 和大小上限；归档尝试使用数据库租约和旧值条件更新，最多三次，失败信息脱敏。
+- **事实边界**：S3/R2 适配器、迁移、租约和受控替身已验证，但没有真实 bucket、真实图片上传/回验或账单证据，不宣称真实对象存储已验收。
+
+## 2026-09-01 — Phase 18 图片 Worker 将归档作为可选后处理
+
+- **决定**：图片 Worker 在对象存储配置完整时可自动归档成功图片；没有配置时保持原有生图状态和行为，并提供独立 `archive-assets` 命令供补偿运行。
+- **决定**：归档成功与归档失败分别计数；归档失败不能覆盖已确认的 `SUCCEEDED` 生图结果，也不能触发生图费用重试。
+- **验证边界**：后端自动测试总数为 137 项；SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建通过。真实 S3/R2、RunningHub、Docker L2 和连续生产运行仍待授权与环境条件。

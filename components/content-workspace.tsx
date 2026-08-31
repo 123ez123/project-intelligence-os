@@ -16,6 +16,7 @@ import { useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { WorkspaceEmptyState } from '@/components/workspace-empty-state';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -486,11 +487,16 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
       <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
         <p className="mb-2 text-xs font-medium text-primary">CONTENT · 只进审核箱</p>
         <h1 className="text-2xl font-semibold tracking-tight">先处理待审核草稿</h1>
-        <section className="mt-6 rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-5 py-9 text-center">
-          <CircleAlert className="mx-auto mb-3 size-5 text-amber-300" aria-hidden="true" />
-          <h2 className="text-sm font-medium">Content 后端暂未连接</h2>
-          <p className="mt-1 text-xs text-muted-foreground">连接后才会显示真实草稿、质量门和证据。</p>
-        </section>
+        <div className="mt-6">
+          <WorkspaceEmptyState
+            icon={CircleAlert}
+            variant={result.state === 'unconfigured' ? 'warning' : 'error'}
+            title={result.state === 'unconfigured' ? 'Content 尚未配置后端' : 'Content 暂时无法读取'}
+            description={result.state === 'unconfigured'
+              ? '当前缺少 API 地址，无法读取真实草稿。'
+              : '后端连接失败，草稿状态未知；恢复连接后再查看。'}
+          />
+        </div>
       </main>
     );
   }
@@ -522,7 +528,7 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                 <option value="X">X</option>
               </select>
             </label>
-            <Button onClick={queueDraft} disabled={busy || !projectId || !result.apiBaseUrl}>
+            <Button onClick={queueDraft} disabled={busy || !projectId || !result.apiBaseUrl || !data?.persona_initialized}>
               <FileText data-icon="inline-start" />{busy ? '提交中' : '生成审核草稿'}
             </Button>
             {notice ? <output className="lg:col-span-3 text-xs text-muted-foreground">{notice}</output> : null}
@@ -582,16 +588,20 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
               ))}
             </div>
           ) : (
-            <div className="rounded-lg border border-border bg-card px-5 py-8 text-center">
-              <p className="text-sm font-medium">还没有真实草稿</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {!data?.persona_initialized
-                  ? '先到 Persona 完成初始化，再回来生成。'
-                  : data.available_projects.length === 0
-                    ? '先为项目完成 Research 和 Test。'
-                    : '上方已准备好可生成的项目。'}
-              </p>
-            </div>
+            <WorkspaceEmptyState
+              icon={FileText}
+              title="还没有审核草稿"
+              description={!data?.persona_initialized
+                ? '当前缺少 Persona 初始化；建立编辑档案后才能生成。'
+                : data.available_projects.length === 0
+                  ? '当前缺少已完成 Research 和 Test 的项目；先从 Projects 开始。'
+                  : '已具备生成条件；从上方生成第一份审核草稿。'}
+              action={!data?.persona_initialized
+                ? { href: '/persona', label: '设置 Persona' }
+                : data.available_projects.length === 0
+                  ? { href: '/projects', label: '查看 Projects' }
+                  : undefined}
+            />
           )}
         </section>
       </main>

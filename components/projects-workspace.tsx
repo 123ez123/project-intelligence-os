@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { WorkspaceEmptyState } from '@/components/workspace-empty-state';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -178,16 +179,22 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
         </div>
 
         {result.state === 'error' || result.state === 'unconfigured' ? (
-          <section className="rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-5 py-8 text-center">
-            <CircleAlert className="mx-auto mb-3 size-5 text-amber-300" aria-hidden="true" />
-            <h2 className="text-sm font-medium">后端数据暂未连接</h2>
-            <p className="mt-1 text-xs text-muted-foreground">连接 FastAPI 后，这里会显示真实采集与研究结果。</p>
-          </section>
+          <WorkspaceEmptyState
+            icon={CircleAlert}
+            variant={result.state === 'unconfigured' ? 'warning' : 'error'}
+            title={result.state === 'unconfigured' ? 'Projects 尚未配置后端' : 'Projects 暂时无法读取'}
+            description={result.state === 'unconfigured'
+              ? '当前缺少 API 地址，无法读取真实采集结果。'
+              : '后端连接失败，项目状态未知；恢复连接后再查看。'}
+          />
         ) : visibleItems.length === 0 ? (
-          <section className="rounded-lg border border-border bg-card px-5 py-10 text-center">
-            <h2 className="text-sm font-medium">当前筛选下没有项目</h2>
-            <p className="mt-1 text-xs text-muted-foreground">运行发现任务或切换筛选条件后再看。</p>
-          </section>
+          <WorkspaceEmptyState
+            icon={Search}
+            title={items.length ? '当前筛选下没有项目' : '还没有真实项目'}
+            description={items.length
+              ? '当前缺少符合条件的项目；清除搜索或切换筛选条件。'
+              : '当前缺少发现结果；运行发现任务后，这里会显示真实项目。'}
+          />
         ) : (
           <section className="overflow-hidden rounded-lg border border-border bg-card" aria-label="项目列表">
             <div className="hidden grid-cols-[minmax(0,1fr)_110px_100px_118px_44px] border-b border-border px-4 py-2.5 text-[11px] font-medium text-muted-foreground lg:grid">

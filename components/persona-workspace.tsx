@@ -14,6 +14,7 @@ import { useMemo, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { WorkspaceEmptyState } from '@/components/workspace-empty-state';
 import { Input } from '@/components/ui/input';
 import {
   Sheet,
@@ -152,11 +153,16 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
       <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
         <p className="mb-2 text-xs font-medium text-primary">PERSONA · 需你确认才改变</p>
         <h1 className="text-2xl font-semibold tracking-tight">先确认新的偏好</h1>
-        <section className="mt-6 rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-5 py-9 text-center">
-          <CircleAlert className="mx-auto mb-3 size-5 text-amber-300" aria-hidden="true" />
-          <h2 className="text-sm font-medium">Persona 后端暂未连接</h2>
-          <p className="mt-1 text-xs text-muted-foreground">连接后才会显示真实档案、样本与待确认建议。</p>
-        </section>
+        <div className="mt-6">
+          <WorkspaceEmptyState
+            icon={CircleAlert}
+            variant={result.state === 'unconfigured' ? 'warning' : 'error'}
+            title={result.state === 'unconfigured' ? 'Persona 尚未配置后端' : 'Persona 暂时无法读取'}
+            description={result.state === 'unconfigured'
+              ? '当前缺少 API 地址，无法读取真实档案。'
+              : '后端连接失败，Persona 状态未知；恢复连接后再查看。'}
+          />
+        </div>
       </main>
     );
   }
@@ -234,7 +240,11 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
               ))}
             </div>
           ) : (
-            <div className="rounded-lg border border-border bg-card px-4 py-5 text-sm text-muted-foreground">暂无待确认建议。系统不会用单次修改改写长期 Persona。</div>
+            <WorkspaceEmptyState
+              icon={Clock3}
+              title="当前没有待确认建议"
+              description="还缺少至少两条不同草稿的真实修改证据；系统不会用单次修改改写长期 Persona。"
+            />
           )}
         </section>
 
@@ -287,7 +297,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
                     <span className="text-[11px] text-muted-foreground">{exampleLabels[example.example_type]}</span>
                   </div>
                 </div>
-              )) : <p className="px-4 py-5 text-sm text-muted-foreground">还没有真实样本，不会展示伪造示例。</p>}
+              )) : <p className="px-4 py-5 text-sm text-muted-foreground">还没有真实样本；添加你的最终稿后，系统才有可学习证据。</p>}
             </div>
           </section>
         </div>
@@ -295,15 +305,19 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
         <section className="mt-7 grid gap-4 sm:grid-cols-2">
           <details className="rounded-lg border border-border bg-card p-4">
             <summary className="cursor-pointer text-sm font-semibold">Voice · {data.voice_preferences.length} 条稳定偏好</summary>
-            <ul className="mt-4 space-y-2 text-xs leading-5 text-muted-foreground">
-              {data.voice_preferences.map((item) => <li key={item.id}>· {item.statement}</li>)}
-            </ul>
+            {data.voice_preferences.length ? (
+              <ul className="mt-4 space-y-2 text-xs leading-5 text-muted-foreground">
+                {data.voice_preferences.map((item) => <li key={item.id}>· {item.statement}</li>)}
+              </ul>
+            ) : <p className="mt-3 text-xs text-muted-foreground">当前缺少稳定表达偏好；积累真实修改后再形成。</p>}
           </details>
           <details className="rounded-lg border border-border bg-card p-4">
             <summary className="cursor-pointer text-sm font-semibold">Content Rules · {data.content_rules.length} 条</summary>
-            <ul className="mt-4 space-y-2 text-xs leading-5 text-muted-foreground">
-              {data.content_rules.map((item) => <li key={item.id}>· {item.statement}</li>)}
-            </ul>
+            {data.content_rules.length ? (
+              <ul className="mt-4 space-y-2 text-xs leading-5 text-muted-foreground">
+                {data.content_rules.map((item) => <li key={item.id}>· {item.statement}</li>)}
+              </ul>
+            ) : <p className="mt-3 text-xs text-muted-foreground">当前缺少内容规则；初始化档案后才会建立默认底线。</p>}
           </details>
         </section>
       </main>
