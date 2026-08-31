@@ -3,13 +3,15 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.enums import JobStatus, JobType, ProjectStatus
+from app.core.enums import JobStatus, JobType, ProjectStatus, TestLevel
 from app.db.models import (
+    ClaimVerification,
     Project,
     ProjectScreening,
     SecurityFinding,
     SystemJob,
     TestArtifact,
+    TestEvidence,
     TestRun,
 )
 from app.test_lab.service import test_priority_score
@@ -26,6 +28,7 @@ class QueueRecord:
     job: SystemJob
     project_id: str
     project_title: str
+    test_level: TestLevel
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class TestRunBundle:
     project_title: str
     findings: list[SecurityFinding]
     artifacts: list[TestArtifact]
+    evidence: list[TestEvidence]
+    claim_verifications: list[ClaimVerification]
 
 
 async def load_test_lab_snapshot(
@@ -90,7 +95,8 @@ async def load_test_lab_snapshot(
     )
     queue: list[QueueRecord] = []
     for job in jobs:
-        if job.payload.get("kind") != "L1_STATIC_VERIFICATION" or job.status == JobStatus.SUCCEEDED:
+        kind = job.payload.get("kind")
+        if kind not in {"L1_STATIC_VERIFICATION", "L2_SANDBOX_RUNTIME"} or job.status == JobStatus.SUCCEEDED:
             continue
         project_id = str(job.payload.get("project_id") or "")
         project = project_by_id.get(project_id) or await session.get(Project, project_id)
@@ -99,6 +105,7 @@ async def load_test_lab_snapshot(
                 job=job,
                 project_id=project_id,
                 project_title=project.title if project else "项目已不存在",
+                test_level=(TestLevel.L2 if kind == "L2_SANDBOX_RUNTIME" else TestLevel.L1),
             )
         )
 
@@ -151,9 +158,25 @@ async def load_test_run_bundle(
             .order_by(TestArtifact.category.asc(), TestArtifact.path.asc())
         )
     )
+    evidence = list(
+        await session.scalars(
+            select(TestEvidence)
+            .where(TestEvidence.test_run_id == run.id)
+            .order_by(TestEvidence.created_at.asc())
+        )
+    )
+    claim_verifications = list(
+        await session.scalars(
+            select(ClaimVerification)
+            .where(ClaimVerification.test_run_id == run.id)
+            .order_by(ClaimVerification.created_at.asc())
+        )
+    )
     return TestRunBundle(
         run=run,
         project_title=project.title if project else "项目已不存在",
         findings=findings,
         artifacts=artifacts,
+        evidence=evidence,
+        claim_verifications=claim_verifications,
     )

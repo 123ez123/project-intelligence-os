@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.enums import (
+    ClaimVerificationStatus,
     EvidenceType,
     FindingSeverity,
     JobStatus,
@@ -14,6 +15,7 @@ from app.core.enums import (
     ScreeningDecision,
     SecurityDecision,
     TestConfidence,
+    TestEvidenceType,
     TestLevel,
 )
 
@@ -83,6 +85,7 @@ class TestSummary(BaseModel):
     confidence: TestConfidence
     security_decision: SecurityDecision | None
     safety_score: int | None
+    score: int | None
 
 
 class ProjectListItem(BaseModel):
@@ -160,6 +163,11 @@ class L1QueueResponse(BaseModel):
     job: JobRead
 
 
+class L2QueueResponse(BaseModel):
+    created: bool
+    job: JobRead
+
+
 class TestProjectOption(BaseModel):
     id: str
     title: str
@@ -171,6 +179,7 @@ class TestQueueItem(BaseModel):
     job_id: str
     project_id: str
     project_title: str
+    test_level: TestLevel
     status: JobStatus
     created_at: datetime
     error_message: str | None
@@ -185,6 +194,7 @@ class TestRunListItem(BaseModel):
     confidence: TestConfidence
     security_decision: SecurityDecision | None
     safety_score: int | None
+    score: int | None
     conclusion: str | None
     requires_approval: bool
     source_commit_sha: str | None
@@ -220,12 +230,33 @@ class TestArtifactRead(BaseModel):
     content_truncated: bool
 
 
+class TestEvidenceRead(BaseModel):
+    evidence_key: str
+    evidence_type: TestEvidenceType
+    title: str
+    storage_uri: str | None
+    content_text: str | None
+    content_sha256: str | None
+    metadata_json: dict[str, Any]
+
+
+class ClaimVerificationRead(BaseModel):
+    claim: str
+    source_url: str | None
+    status: ClaimVerificationStatus
+    evidence_id: str | None
+    result: str
+
+
 class TestRunDetailResponse(TestRunListItem):
     policy_version: str
     source_ref: str | None
     environment: dict[str, Any]
     static_report: dict[str, Any]
+    runtime_report: dict[str, Any]
     started_at: datetime | None
     error_message: str | None
     findings: list[SecurityFindingRead]
     artifacts: list[TestArtifactRead]
+    evidence: list[TestEvidenceRead]
+    claim_verifications: list[ClaimVerificationRead]

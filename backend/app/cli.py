@@ -24,6 +24,9 @@ from app.telegram_bot.provider import TelegramBotClient
 from app.telegram_bot.worker import process_telegram_research_jobs
 from app.test_lab.service import queue_l1_verification
 from app.test_lab.worker import process_l1_jobs
+from app.test_lab.l2_service import queue_l2_verification
+from app.test_lab.l2_worker import process_l2_jobs
+from app.test_lab.sandbox import DockerSandboxRunner, L2GateRejected
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -62,6 +65,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process queued L1 static verification jobs",
     )
     l1_process.add_argument("--limit", type=int, default=10)
+    l2_queue = commands.add_parser(
+        "test-lab-queue-l2",
+        help="Queue an eligible L1 report for a minimum-privilege Docker runtime test",
+    )
+    l2_queue.add_argument("--l1-test-run-id", required=True)
+    l2_process = commands.add_parser(
+        "test-lab-process-l2",
+        help="Process queued L2 sandbox runtime tests",
+    )
+    l2_process.add_argument("--limit", type=int, default=3)
     return parser
 
 
@@ -414,6 +427,56 @@ async def process_l1(limit: int) -> int:
     return 0 if summary.failed == 0 else 1
 
 
+async def queue_l2(l1_test_run_id: str) -> int:
+    settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with SessionFactory() as session:
+        creation = await queue_l2_verification(
+            session,
+            owner_id=owner.id,
+            l1_test_run_id=l1_test_run_id,
+            requested_by="CLI",
+            settings=settings,
+        )
+    print(
+        json.dumps(
+            {
+                "created": creation.created,
+                "job_id": creation.job.id,
+                "status": creation.job.status.value,
+                "test_level": "L2",
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+async def process_l2(limit: int) -> int:
+    if not 1 <= limit <= 20:
+        raise ValueError("--limit must be between 1 and 20")
+    settings = get_settings()
+    async with GitHubClient(
+        token=settings.github_token,
+        api_base_url=settings.github_api_base_url,
+        api_version=settings.github_api_version,
+        timeout_seconds=settings.github_request_timeout_seconds,
+        max_retries=settings.github_max_retries,
+    ) as client:
+        async with SessionFactory() as session:
+            summary = await process_l2_jobs(
+                session,
+                settings=settings,
+                github_client=client,
+                sandbox_runner=DockerSandboxRunner(
+                    docker_binary=settings.test_sandbox_docker_binary
+                ),
+                limit=limit,
+            )
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -434,6 +497,10 @@ async def async_main() -> int:
         return await queue_l1(args.project_id)
     if args.command == "test-lab-process-l1":
         return await process_l1(args.limit)
+    if args.command == "test-lab-queue-l2":
+        return await queue_l2(args.l1_test_run_id)
+    if args.command == "test-lab-process-l2":
+        return await process_l2(args.limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 
@@ -442,4 +509,17 @@ if __name__ == "__main__":
         raise SystemExit(asyncio.run(async_main()))
     except ProviderConfigurationError as exc:
         print(json.dumps({"status": "CONFIGURATION_REQUIRED", "error": str(exc)}, ensure_ascii=False))
+        raise SystemExit(2) from None
+    except L2GateRejected as exc:
+        print(
+            json.dumps(
+                {
+                    "status": "L2_GATE_REJECTED",
+                    "code": exc.code,
+                    "approval_required": exc.approval_required,
+                    "error": str(exc),
+                },
+                ensure_ascii=False,
+            )
+        )
         raise SystemExit(2) from None

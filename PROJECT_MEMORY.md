@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前已完成里程碑：Phase 4**
+**当前实现里程碑：Phase 5（真实 Docker 验收待补）**
 
-Test Lab L1、固定 commit 的 GitHub 静态证据、C 级可信度和 Security Policy 已建立。Telegram 的“测试第 N 个”只创建 L1 Job，不运行代码。下一里程碑是 Phase 5。
+L2 三道闸门、最小权限 Docker 合同、运行 Evidence 和 Claim Verification 已实现。当前主机没有 Docker，所以自动测试只验证了受控替身和参数合同，尚无真实 L2 结果。下一开发里程碑是 Phase 6。
 
 # 5. Current State
 
@@ -75,6 +75,7 @@ Test Lab L1、固定 commit 的 GitHub 静态证据、C 级可信度和 Security
 - Phase 2 已完成：严格初筛 Schema、证据研究、OpenAI Responses Provider、用量/预算记账和真实 Dashboard / Projects 已建立。
 - Phase 3 已完成：Telegram webhook、Daily Top 5、序号遥控、Outbox 和 GitHub URL Research 已建立。
 - Phase 4 已完成：Test Lab L1、Security Policy、测试报告 Drawer 和 Telegram L1 入队已建立。
+- Phase 5 实现已完成：L2 闸门、沙箱合同、Evidence/Claim 模型和 Test Lab 渐进详情已建立；真实 Docker 验收待补。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -97,6 +98,7 @@ Test Lab L1、固定 commit 的 GitHub 静态证据、C 级可信度和 Security
 - Telegram 验签、allowlist、update/outbox/digest 幂等和 Provider 有限重试已实现；测试/内容指令在对应安全能力建立前明确拒绝执行。
 - Phase 3 后端自动测试已增至 57 项；真实本地 webhook 重复投递和公开 GitHub URL 收录已通过。
 - Phase 4 后端自动测试已增至 66 项；真实公开 GitHub commit 静态核验、浏览器交互、迁移和不执行代码边界已通过。
+- Phase 5 后端自动测试已增至 74 项；三道闸门、固定镜像、无网络/无宿主挂载/限资源参数、source 路径与大小拒绝、日志脱敏和 Claim `NOT_TESTED` 边界已通过受控替身验证。
 
 # 7. Known Issues
 
@@ -106,19 +108,21 @@ Test Lab L1、固定 commit 的 GitHub 静态证据、C 级可信度和 Security
 - V0.1 尚无登录鉴权，FastAPI 不得直接暴露公网。Sites 托管前端如未配置受保护的 API，会如实显示未连接状态。
 - 用户尚未提供 Telegram Token/chat id/公网 webhook，所以未向真实 Telegram 发送消息或修改 Bot 配置。
 - Telegram `sendMessage` 无业务幂等键；进程在远端成功但本地标记 `SENT` 前崩溃的极端情况仍可能重复发送。
-- 当前开发主机没有 Docker；迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 4 迁移。
+- 当前开发主机没有 Docker/Podman/Colima；Phase 5 迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但没有真实 Docker L2 或真实 PostgreSQL 迁移结果。
 - L1 静态规则可能误报或漏报，不是安全审计；安全分只是版本化启发式，不能证明仓库安全。
-- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 5–10。
+- 当前 L2 只允许无外部依赖的 Python/Node 小项目；没有域名级 egress allowlist 时不自动安装依赖。
+- V0.1 验收项“至少一个安全小型开源项目完成 L2”尚未满足；不得宣称已实测。
+- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 6–10 及真实 L2 补验收。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 
 # 8. Next Milestone
 
-**Phase 5：Docker L2 Sandbox + Claim Verification + Evidence**
+**Phase 6：Persona + Voice + Content Rules + Examples**
 
-1. 建立最小权限、限时、限 CPU/RAM、受控网络、无宿主凭据的临时 Docker Sandbox。
-2. 只允许 L1 安全闸门与 Cost Check 通过的安全小型项目进入 L2；敏感能力必须人工批准。
-3. 保存安装、构建、官方测试、Demo、日志、截图、耗时和资源证据，测试后销毁环境。
-4. 提取官方 Claim，与真实运行结果形成 `claim_verifications`，严格区分 VERIFIED / NOT_TESTED 等状态。
+1. 将 `PERSONA.md / VOICE.md / CONTENT_RULES.md` 从静态入口演进为可持久、可查看、可建议但不擅自改写的个人编辑系统。
+2. 建立 Long-Term Persona、Style Memory、Recent Taste 三层边界。
+3. 建立 Example Library 与结构化 Voice/Rules，为 Phase 7 内容生成提供可追溯输入。
+4. 任何 Long-Term Persona 更改必须先生成 Suggestion，再由用户明确接受。
 
 # 9. Future Roadmap
 
@@ -143,7 +147,7 @@ V0.1 明确不做：
 - 自动社媒发布、公众号自动发布。
 - 公开注册、公开登录、会员、支付、社区、评论、排行榜、手机 App。
 - 复杂推荐算法、本地大模型、自建 GPU 集群、超前的大规模多租户优化。
-- 当前 Phase 4 之后仍明确不做：未审批/超预算的付费调用、未授权的 Telegram 调用、未经过 Phase 5 沙箱三道闸的陌生代码执行、生图、真实内容生成或自动发布。
+- 当前 Phase 5 之后仍明确不做：未审批/超预算的付费调用、未授权的 Telegram 调用、绕过 L2 三道闸的代码执行、无受控网络的依赖安装、未批准 L3、生图、真实内容生成或自动发布。
 
 # 11. Decision Log
 
@@ -201,3 +205,11 @@ V0.1 明确不做：
 - **决定**：可能敏感的文件路径只记录路径、不读取内容；证据摘录对 Token、密码和数据库连接信息脱敏。
 - **决定**：安全分按风险类型扣分，逐行证据完整保存；分数是可调 V0.1 启发式，不冒充安全认证。
 - **依据**：用户正式需求第 21–26 节，以及 `UNTRUSTED CODE`、L1/L2/L3 和 A–D 可信度规则。
+
+## 2026-08-31 — Phase 5 L2 自动范围刻意收窄
+
+- **决定**：Security -> Cost -> Sandbox 顺序固定；镜像必须 sha256 固定且预加载，运行命令只由系统白名单产生。
+- **决定**：无域名级 egress allowlist 时，自动 L2 只支持无外部依赖的 Python `unittest` / Node `--test`，不用普通 bridge 网络冒充受控网络。
+- **决定**：通过官方 test suite 不会自动验证其他营销 Claim；没有 Claim 专属测量时保守记录 `NOT_TESTED`。
+- **事实边界**：开发主机无 Docker/Podman/Colima，因此当前只验证了代码、迁移、参数合同和受控替身；不宣称真实 L2 已完成。
+- **依据**：用户正式需求第 21–27 节与 Docker 官方 none network / container run 文档。

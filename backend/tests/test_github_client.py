@@ -263,6 +263,34 @@ async def test_static_verification_endpoints_pin_commit_and_decode_file():
 
 
 @pytest.mark.asyncio
+async def test_get_blob_enforces_exact_sha_and_size_limit():
+    encoded = base64.b64encode(b"safe source").decode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/repos/example/repo/git/blobs/blob123"
+        return httpx.Response(
+            200,
+            json={
+                "sha": "blob123",
+                "size": 11,
+                "encoding": "base64",
+                "content": encoded,
+            },
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.github.test"
+    ) as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        assert await client.get_blob("example/repo", "blob123", max_bytes=20) == b"safe source"
+@pytest.mark.asyncio
 async def test_list_open_issues_excludes_pull_requests_and_truncates_body():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/repos/example/repo/issues"

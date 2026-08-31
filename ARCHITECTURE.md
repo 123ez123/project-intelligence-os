@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 4 已在 GitHub/AI/Telegram 闭环上增加 Test Lab L1、固定 commit 的静态证据与 Security Policy；仍不执行任何陌生代码。
+- Phase 5 已在 L1 上增加 L2 三道闸门、最小权限 Docker 合同、运行证据与 Claim Verification；当前主机无 Docker，真实 L2 验收仍待执行。
 
 ## 2. Proposed Architecture
 
@@ -59,7 +59,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 │  │  ├─ providers/       # LLM/Image 合同、Router 与适配器
 │  │  ├─ prompts/         # 版本化 Prompt + 严格 schema
 │  │  ├─ analysis/        # 初筛、研究与付费 Job 执行器
-│  │  ├─ test_lab/        # L1 静态核验、安全策略与 Worker
+│  │  ├─ test_lab/        # L1/L2、安全策略、沙箱合同、证据与 Worker
 │  │  ├─ budget/          # 事前预留、释放与结算
 │  │  └─ main.py
 │  ├─ alembic/                 # PostgreSQL 迁移
@@ -131,6 +131,10 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - Phase 4 L1 只调用 GitHub commit/tree/content 只读接口；先固定 commit，再读取最多 20 份关键文本和保存最多 250 个文件索引。
 - 静态报告固定为 C 级，运行时字段为 `NOT_RUN`；GitHub tree 截断或关键文本完全不可读时必须返回证据不足。
 - 安全分是版本化启发式，不是安全认证；高优先度只影响排队，不能改变 `BLOCKED / APPROVAL_REQUIRED` 决策。
+- Phase 5 自动 L2 只支持无外部依赖的 Python `unittest` 和 Node `--test`；命令由系统固定，不运行 README/package script/Makefile/Dockerfile 指令。
+- Source 按 L1 commit 的 GitHub tree/blob SHA 逐文件物化；拒绝 tree 截断、symlink、submodule、特殊文件、路径穿越和超限项目。
+- 容器必须使用 sha256 固定且已预加载的基础镜像；运行时无网络、只读、非 root、丢弃全部 capabilities，限 CPU/RAM/PID/时间，无宿主挂载和凭据。
+- 官方 test suite 通过不等于所有官方 Claim 已验证；没有独立可重复测量时保守记录 `NOT_TESTED`。
 
 ### Persona Learning
 
@@ -207,9 +211,16 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | `test_artifacts` | 固定 commit 的文件证据索引 | test_run + path 唯一 |
 | `security_findings` | 逐行风险、严重度与策略动作 | run + code + path + line 唯一 |
 
+### Phase 5 增量
+
+| 表 / 字段 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `test_runs.parent_test_run_id / runtime_report / score` | L2 溯源、结构化运行报告和分数 | L2 固定关联放行它的 L1 |
+| `test_evidence` | 脱敏日志、资源采样、报告和未来截图索引 | run + evidence_key 唯一 |
+| `claim_verifications` | 官方 Claim 与独立验证状态 | run + claim hash 唯一 |
+
 ### 后续按 Phase 建表
 
-- Phase 5：`claim_verifications` 与运行时证据扩展。
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
 - Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
 - Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
@@ -231,6 +242,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `telegram-digest / telegram-process-research / telegram-send-outbox / telegram-set-webhook`：Phase 3 可调度的单次执行入口。
 - `POST /api/v1/projects/{id}/l1-verification`、`GET /api/v1/test-lab` 和详情：Phase 4 静态核验合同。
 - `test-lab-queue-l1 / test-lab-process-l1`：Phase 4 可调度的 L1 单次执行入口。
+- `POST /api/v1/test-lab/{l1_run_id}/l2-verification`：只在三道闸门通过后创建幂等 L2 Job。
+- `test-lab-queue-l2 / test-lab-process-l2`：Phase 5 受控 L2 入队和单次 Worker 入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -303,3 +316,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. `BLOCKED / APPROVAL_REQUIRED / INSUFFICIENT_EVIDENCE` 都不能进入自动 L2；`ELIGIBLE_FOR_L2` 也只代表可进入下一道成本/沙箱评估。
 4. 凭据证据摘录必须脱敏；可能敏感的文件只读路径，不读取内容，避免复制 Secret。
 5. Docker L2、Claim Verification、运行日志/截图和资源指标属于 Phase 5。
+
+## 14. Phase 5 Implemented Boundary
+
+1. L2 默认关闭；未配置 Docker 和 sha256 固定镜像时，API/CLI 只返回明确闸门错误，不尝试降级到宿主执行。
+2. 当前自动 profile 只处理无依赖、有官方 tests 的小型 Python/Node 项目；其他情况保持拒绝或待批准。
+3. 日志在入库前脱敏并限长；报告分开 installation/build/test/demo/runtime，不用 Job 成功代替官方测试结果。
+4. Claim 默认 `NOT_TESTED`，只有未来定义了 Claim 专属测量和直接证据时才能升级。
+5. 当前主机没有 Docker，因此本阶段只完成实现和受控替身验证；真实 L2、真实资源采样和截图仍不得宣称已完成。

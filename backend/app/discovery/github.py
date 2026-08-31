@@ -126,6 +126,13 @@ class GitHubContentFile(BaseModel):
     html_url: str | None = None
 
 
+class GitHubBlob(BaseModel):
+    sha: str
+    size: int
+    encoding: str
+    content: str
+
+
 @dataclass(frozen=True)
 class GitHubSearchResult:
     repositories: list[GitHubRepository]
@@ -380,6 +387,26 @@ class GitHubClient:
             "content": decoded[:max_characters],
             "truncated": len(decoded) > max_characters,
         }
+
+    async def get_blob(self, full_name: str, sha: str, *, max_bytes: int) -> bytes:
+        """按 L1 已固定的 blob SHA 读取原始字节。
+
+        L2 不解压仓库压缩包，而是逐个取回已列入 tree 的普通文件，
+        便于对文件数、总大小和路径穿越做硬限制。
+        """
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/git/blobs/{quote(sha, safe='')}"
+        )
+        try:
+            blob = GitHubBlob.model_validate(payload)
+            if blob.encoding != "base64" or blob.size > max_bytes:
+                raise ValueError("unsupported or oversized blob")
+            decoded = base64.b64decode(blob.content, validate=False)
+            if len(decoded) > max_bytes:
+                raise ValueError("decoded blob exceeds limit")
+        except (ValidationError, ValueError) as exc:
+            raise GitHubAPIError("GitHub blob response schema is invalid") from exc
+        return decoded
 
     async def get_readme(self, full_name: str, *, max_characters: int = 24000) -> dict[str, str] | None:
         payload, _ = await self._request_json(

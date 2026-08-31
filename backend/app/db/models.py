@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.enums import (
     BudgetEventType,
     CandidateStatus,
+    ClaimVerificationStatus,
     EvidenceType,
     JobStatus,
     JobType,
@@ -33,6 +34,7 @@ from app.core.enums import (
     TelegramOutboxStatus,
     TelegramUpdateStatus,
     TestConfidence,
+    TestEvidenceType,
     TestLevel,
 )
 from app.db.base import Base, IdMixin, TimestampMixin, utc_now
@@ -390,6 +392,9 @@ class TestRun(IdMixin, TimestampMixin, Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
     job_id: Mapped[str] = mapped_column(ForeignKey("system_jobs.id", ondelete="CASCADE"), nullable=False)
+    parent_test_run_id: Mapped[str | None] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="SET NULL")
+    )
     test_level: Mapped[TestLevel] = mapped_column(
         enum_column(TestLevel, "test_level"), default=TestLevel.L1, nullable=False
     )
@@ -407,7 +412,9 @@ class TestRun(IdMixin, TimestampMixin, Base):
     source_commit_sha: Mapped[str | None] = mapped_column(String(80))
     environment: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     static_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    runtime_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     safety_score: Mapped[int | None] = mapped_column(Integer)
+    score: Mapped[int | None] = mapped_column(Integer)
     conclusion: Mapped[str | None] = mapped_column(Text)
     requires_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -419,6 +426,12 @@ class TestRun(IdMixin, TimestampMixin, Base):
         back_populates="test_run", cascade="all, delete-orphan"
     )
     findings: Mapped[list["SecurityFinding"]] = relationship(
+        back_populates="test_run", cascade="all, delete-orphan"
+    )
+    evidence: Mapped[list["TestEvidence"]] = relationship(
+        back_populates="test_run", cascade="all, delete-orphan"
+    )
+    claim_verifications: Mapped[list["ClaimVerification"]] = relationship(
         back_populates="test_run", cascade="all, delete-orphan"
     )
 
@@ -475,3 +488,52 @@ class SecurityFinding(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     test_run: Mapped[TestRun] = relationship(back_populates="findings")
+
+
+class TestEvidence(IdMixin, Base):
+    __tablename__ = "test_evidence"
+    __table_args__ = (
+        UniqueConstraint("test_run_id", "evidence_key", name="uq_test_evidence_run_key"),
+        Index("idx_test_evidence_run_type", "test_run_id", "evidence_type"),
+    )
+
+    test_run_id: Mapped[str] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    evidence_type: Mapped[TestEvidenceType] = mapped_column(
+        enum_column(TestEvidenceType, "test_evidence_type"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    storage_uri: Mapped[str | None] = mapped_column(String(2048))
+    content_text: Mapped[str | None] = mapped_column(Text)
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    test_run: Mapped[TestRun] = relationship(back_populates="evidence")
+
+
+class ClaimVerification(IdMixin, Base):
+    __tablename__ = "claim_verifications"
+    __table_args__ = (
+        UniqueConstraint("test_run_id", "claim_key", name="uq_claim_verifications_run_key"),
+        Index("idx_claim_verifications_run_status", "test_run_id", "status"),
+    )
+
+    test_run_id: Mapped[str] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    claim_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    claim: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    status: Mapped[ClaimVerificationStatus] = mapped_column(
+        enum_column(ClaimVerificationStatus, "claim_verification_status"), nullable=False
+    )
+    evidence_id: Mapped[str | None] = mapped_column(
+        ForeignKey("test_evidence.id", ondelete="SET NULL")
+    )
+    result: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    test_run: Mapped[TestRun] = relationship(back_populates="claim_verifications")

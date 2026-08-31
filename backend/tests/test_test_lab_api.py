@@ -5,10 +5,18 @@ import pytest
 
 from app.api import routes
 from app.core.config import Settings
-from app.db.models import Project
+from app.core.enums import (
+    JobStatus,
+    JobType,
+    SecurityDecision,
+    TestConfidence as ConfidenceGrade,
+    TestLevel as Level,
+)
+from app.db.models import Project, TestRun as DbTestRun
 from app.db.session import get_session
 from app.discovery.github import GitHubCommit, GitHubRepository, GitHubTreeEntry, GitHubTreePayload
 from app.main import app
+from app.jobs.service import create_job
 from app.test_lab.worker import process_l1_jobs
 
 
@@ -106,3 +114,64 @@ async def test_test_lab_api_queues_idempotently_and_returns_static_report(sessio
     assert detail.status_code == 200
     assert detail.json()["environment"]["code_executed"] is False
     assert detail.json()["static_report"]["runtime"]["official_test_result"] == "NOT_RUN"
+
+
+@pytest.mark.asyncio
+async def test_l2_api_reports_sandbox_gate_instead_of_executing(session, owner, monkeypatch):
+    project = Project(
+        owner_id=owner.id,
+        canonical_url="https://github.com/example/safe",
+        title="safe",
+        primary_language="Python",
+    )
+    session.add(project)
+    await session.flush()
+    job = (
+        await create_job(
+            session,
+            job_type=JobType.TEST,
+            request_id="l1-api-source",
+            dedupe_key="l1-api-source",
+            owner_id=owner.id,
+        )
+    ).job
+    run = DbTestRun(
+        owner_id=owner.id,
+        project_id=project.id,
+        job_id=job.id,
+        test_level=Level.L1,
+        status=JobStatus.SUCCEEDED,
+        confidence=ConfidenceGrade.C,
+        security_decision=SecurityDecision.ELIGIBLE_FOR_L2,
+        policy_version="security-policy-v1",
+        source_commit_sha="safe-commit",
+        static_report={
+            "dependencies": {"manifest_paths": [], "declared_count": 0},
+            "test_assets": ["tests/test_app.py"],
+        },
+    )
+    session.add(run)
+    await session.commit()
+    settings = Settings(
+        _env_file=None,
+        app_owner_email=owner.email,
+        database_url="sqlite+aiosqlite://",
+        test_sandbox_enabled=False,
+    )
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_session] = override_session
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            response = await client.post(f"/api/v1/test-lab/{run.id}/l2-verification")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "SANDBOX_DISABLED"
+    assert response.json()["detail"]["approval_required"] is False

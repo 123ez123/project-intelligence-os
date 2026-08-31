@@ -23,8 +23,11 @@ from app.api.schemas import (
     ScreeningSummary,
     TelegramWebhookResponse,
     L1QueueResponse,
+    L2QueueResponse,
+    ClaimVerificationRead,
     SecurityFindingRead,
     TestArtifactRead,
+    TestEvidenceRead,
     TestLabResponse,
     TestProjectOption,
     TestQueueItem,
@@ -51,6 +54,8 @@ from app.telegram_bot.service import (
     verify_webhook_secret,
 )
 from app.test_lab.queries import load_test_lab_snapshot, load_test_run_bundle
+from app.test_lab.l2_service import queue_l2_verification
+from app.test_lab.sandbox import L2GateRejected
 from app.test_lab.service import queue_l1_verification
 from app.users.service import find_owner_by_email
 
@@ -102,6 +107,7 @@ def _project_item(view: ProjectView) -> ProjectListItem:
                 confidence=view.latest_test.confidence,
                 security_decision=view.latest_test.security_decision,
                 safety_score=view.latest_test.safety_score,
+                score=view.latest_test.score,
             )
             if view.latest_test
             else None
@@ -381,6 +387,7 @@ def _test_run_item(run: TestRun, project_title: str) -> TestRunListItem:
         confidence=run.confidence,
         security_decision=run.security_decision,
         safety_score=run.safety_score,
+        score=run.score,
         conclusion=run.conclusion,
         requires_approval=run.requires_approval,
         source_commit_sha=run.source_commit_sha,
@@ -410,6 +417,7 @@ async def get_test_lab(session: AsyncSession = Depends(get_session)) -> TestLabR
             job_id=item.job.id,
             project_id=item.project_id,
             project_title=item.project_title,
+            test_level=item.test_level,
             status=item.job.status,
             created_at=item.job.created_at,
             error_message=item.job.error_message,
@@ -451,6 +459,42 @@ async def submit_l1_verification(
     return L1QueueResponse(created=creation.created, job=JobRead.model_validate(creation.job))
 
 
+@router.post(
+    "/api/v1/test-lab/{l1_test_run_id}/l2-verification",
+    response_model=L2QueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["test-lab"],
+)
+async def submit_l2_verification(
+    l1_test_run_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> L2QueueResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="L1 test run not found")
+    try:
+        creation = await queue_l2_verification(
+            session,
+            owner_id=owner.id,
+            l1_test_run_id=l1_test_run_id,
+            requested_by="WEB",
+            settings=settings,
+        )
+    except L2GateRejected as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": exc.code,
+                "message": str(exc),
+                "approval_required": exc.approval_required,
+            },
+        ) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="L1 test run not found") from exc
+    return L2QueueResponse(created=creation.created, job=JobRead.model_validate(creation.job))
+
+
 @router.get(
     "/api/v1/test-lab/{test_run_id}",
     response_model=TestRunDetailResponse,
@@ -477,6 +521,7 @@ async def get_test_run_detail(
         source_ref=run.source_ref,
         environment=run.environment,
         static_report=run.static_report,
+        runtime_report=run.runtime_report,
         started_at=run.started_at,
         error_message=run.error_message,
         findings=[
@@ -486,5 +531,13 @@ async def get_test_run_detail(
         artifacts=[
             TestArtifactRead.model_validate(item, from_attributes=True)
             for item in bundle.artifacts
+        ],
+        evidence=[
+            TestEvidenceRead.model_validate(item, from_attributes=True)
+            for item in bundle.evidence
+        ],
+        claim_verifications=[
+            ClaimVerificationRead.model_validate(item, from_attributes=True)
+            for item in bundle.claim_verifications
         ],
     )

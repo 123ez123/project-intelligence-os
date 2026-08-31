@@ -33,6 +33,7 @@ export type ProjectItem = {
     confidence: 'A' | 'B' | 'C' | 'D';
     security_decision: 'ELIGIBLE_FOR_L2' | 'APPROVAL_REQUIRED' | 'BLOCKED' | 'INSUFFICIENT_EVIDENCE' | null;
     safety_score: number | null;
+    score: number | null;
   } | null;
 };
 
@@ -91,6 +92,7 @@ export type TestQueueItem = {
   job_id: string;
   project_id: string;
   project_title: string;
+  test_level: 'L1' | 'L2' | 'L3';
   status: string;
   created_at: string;
   error_message: string | null;
@@ -105,6 +107,7 @@ export type TestRunItem = {
   confidence: 'A' | 'B' | 'C' | 'D';
   security_decision: 'ELIGIBLE_FOR_L2' | 'APPROVAL_REQUIRED' | 'BLOCKED' | 'INSUFFICIENT_EVIDENCE' | null;
   safety_score: number | null;
+  score: number | null;
   conclusion: string | null;
   requires_approval: boolean;
   source_commit_sha: string | null;
@@ -123,6 +126,7 @@ export type TestRunDetail = TestRunItem & {
   source_ref: string | null;
   environment: Record<string, unknown>;
   static_report: Record<string, unknown>;
+  runtime_report: Record<string, unknown>;
   started_at: string | null;
   error_message: string | null;
   findings: Array<{
@@ -144,6 +148,22 @@ export type TestRunDetail = TestRunItem & {
     size_bytes: number | null;
     inspected: boolean;
     content_truncated: boolean;
+  }>;
+  evidence: Array<{
+    evidence_key: string;
+    evidence_type: 'LOG' | 'SCREENSHOT' | 'METRIC' | 'REPORT';
+    title: string;
+    storage_uri: string | null;
+    content_text: string | null;
+    content_sha256: string | null;
+    metadata_json: Record<string, unknown>;
+  }>;
+  claim_verifications: Array<{
+    claim: string;
+    source_url: string | null;
+    status: 'VERIFIED' | 'PARTIALLY_VERIFIED' | 'NOT_VERIFIED' | 'FAILED' | 'NOT_TESTED';
+    evidence_id: string | null;
+    result: string;
   }>;
 };
 

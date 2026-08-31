@@ -141,3 +141,18 @@ class PolicyAction(StrEnum):
     REVIEW = "REVIEW"
     APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
     BLOCK = "BLOCK"
+
+
+class TestEvidenceType(StrEnum):
+    LOG = "LOG"
+    SCREENSHOT = "SCREENSHOT"
+    METRIC = "METRIC"
+    REPORT = "REPORT"
+
+
+class ClaimVerificationStatus(StrEnum):
+    VERIFIED = "VERIFIED"
+    PARTIALLY_VERIFIED = "PARTIALLY_VERIFIED"
+    NOT_VERIFIED = "NOT_VERIFIED"
+    FAILED = "FAILED"
+    NOT_TESTED = "NOT_TESTED"

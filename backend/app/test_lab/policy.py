@@ -176,6 +176,11 @@ def _redact_excerpt(line: str) -> str:
     return compact
 
 
+def redact_evidence_text(text: str) -> str:
+    """运行日志与静态证据使用同一套凭据脱敏规则。"""
+    return "\n".join(_redact_excerpt(line) for line in text.splitlines())
+
+
 def _sensitive_path_finding(source: StaticSource) -> StaticFinding | None:
     normalized = source.path.lower()
     basename = normalized.rsplit("/", 1)[-1]

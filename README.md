@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 4 已完成：在发现、研究和 Telegram 遥控之上，已建立不运行陌生代码的 Test Lab L1 静态核验与 Security Policy。
+> Phase 5 实现已完成：Test Lab 已增加 L2 三道闸门、最小权限 Docker 合同、运行证据和 Claim Verification。当前主机无 Docker，真实 L2 验收仍待执行。
 
 ## 开始前必读
 
@@ -29,8 +29,10 @@
 - Telegram 自然语言序号操作和公开 GitHub URL 受控研究入口。
 - GitHub commit 固定的 L1 静态核验、C 级可信度、风险证据和安全决策。
 - 真实 Test Lab 列表与报告 Drawer；项目列表首层显示最新测试状态。
+- L2 安全 / 成本 / 沙箱三道闸门，固定镜像、无网络、非 root 和资源限制。
+- 脱敏运行日志、资源采样、Claim Verification 状态与 L1 溯源。
 
-还不可用：内置常驻 Scheduler、HN/Reddit 采集、普通网页 URL 研究、Docker L2 实测、Claim Verification、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，系统会如实显示待配置，不发起付费请求。
+还不可用：当前主机的真实 Docker L2 执行、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、Persona 学习、内容生成、RunningHub 生图。
 
 ## 环境需求
 
@@ -97,6 +99,8 @@ uv run --project backend python -m app.cli test-lab-process-l1 --limit 10
 
 L1 只读取公开 GitHub 文件，不 clone、安装或运行代码。策略、证据边界和真实验证见 [`docs/PHASE_4_TEST_LAB_L1.md`](./docs/PHASE_4_TEST_LAB_L1.md)。
 
+L2 默认关闭，只有固定 commit 的 L1 安全结论、成本和沙箱策略同时通过才能入队。配置、命令和当前验证边界见 [`docs/PHASE_5_L2_SANDBOX.md`](./docs/PHASE_5_L2_SANDBOX.md)。
+
 ## 启动
 
 终端 1：
@@ -138,6 +142,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 4 Test Lab L1 与 Security Policy 已完成。
-- 下一步：Phase 5 Docker L2 Sandbox、Claim Verification 与运行证据。
+- 当前：Phase 5 L2 实现已完成；真实 Docker 验收因主机无运行时待补。
+- 下一步：Phase 6 Persona、Voice、Rules 与 Examples。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

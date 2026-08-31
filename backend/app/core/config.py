@@ -62,6 +62,21 @@ class Settings(BaseSettings):
     telegram_request_timeout_seconds: int = Field(default=15, ge=1, le=120)
     telegram_max_retries: int = Field(default=1, ge=0, le=3)
 
+    # L2 默认关闭浮动镜像：只有显式配置了 sha256 镜像时才能运行。
+    # 这样不会因为一个 tag 在远端被替换，就悄悄改变沙箱环境。
+    test_sandbox_enabled: bool = False
+    test_sandbox_docker_binary: str = "docker"
+    test_sandbox_python_image: str | None = None
+    test_sandbox_node_image: str | None = None
+    test_sandbox_timeout_seconds: int = Field(default=120, ge=10, le=1800)
+    test_sandbox_cpus: float = Field(default=1.0, gt=0, le=4)
+    test_sandbox_memory_mb: int = Field(default=512, ge=128, le=4096)
+    test_sandbox_pids_limit: int = Field(default=128, ge=32, le=512)
+    test_sandbox_max_files: int = Field(default=120, ge=1, le=1000)
+    test_sandbox_max_source_bytes: int = Field(default=2_000_000, ge=1024, le=50_000_000)
+    test_sandbox_max_log_characters: int = Field(default=80_000, ge=1000, le=500_000)
+    test_l2_auto_cost_limit_cny: float = Field(default=0, ge=0)
+
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() == "development"

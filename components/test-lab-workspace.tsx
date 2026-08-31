@@ -46,6 +46,15 @@ function decisionClass(decision: string | null) {
   return 'border-amber-400/20 bg-amber-400/8 text-amber-300';
 }
 
+function runConclusionLabel(run: TestRunItem): string {
+  if (run.test_level === 'L2') {
+    if (run.status === 'FAILED') return 'L2 失败';
+    if (run.status === 'RUNNING') return 'L2 运行中';
+    return 'L2 实测完成';
+  }
+  return decisionLabels[run.security_decision ?? ''] ?? '待判断';
+}
+
 function reportObject(detail: TestRunDetail | null, key: string): Record<string, unknown> {
   const value = detail?.static_report?.[key];
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -72,7 +81,9 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingL2, setSubmittingL2] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [l2Notice, setL2Notice] = useState<string | null>(null);
 
   async function submitL1() {
     if (!selectedProjectId || !result.apiBaseUrl) return;
@@ -96,6 +107,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
           job_id: payload.job.id,
           project_id: selectedProjectId,
           project_title: project?.title ?? '项目',
+          test_level: 'L1',
           status: payload.job.status,
           created_at: payload.job.created_at,
           error_message: payload.job.error_message,
@@ -113,6 +125,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
     setSelectedRun(run);
     setDetail(null);
     setDetailError(false);
+    setL2Notice(null);
     if (!result.apiBaseUrl) return;
     setDetailLoading(true);
     try {
@@ -126,17 +139,59 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
     }
   }
 
+  async function submitL2(run: TestRunItem) {
+    if (!result.apiBaseUrl || run.test_level !== 'L1') return;
+    setSubmittingL2(true);
+    setL2Notice(null);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/test-lab/${run.id}/l2-verification`, {
+        method: 'POST',
+      });
+      const payload = await response.json() as {
+        created?: boolean;
+        job?: { id: string; status: string; created_at: string; error_message: string | null };
+        detail?: { message?: string } | string;
+      };
+      if (!response.ok || !payload.job) {
+        const message = typeof payload.detail === 'object' ? payload.detail.message : payload.detail;
+        setL2Notice(message || 'L2 安全闸门未通过，任务没有执行。');
+        return;
+      }
+      if (!queue.some((item) => item.job_id === payload.job?.id)) {
+        setQueue((current) => [{
+          job_id: payload.job!.id,
+          project_id: run.project_id,
+          project_title: run.project_title,
+          test_level: 'L2',
+          status: payload.job!.status,
+          created_at: payload.job!.created_at,
+          error_message: payload.job!.error_message,
+        }, ...current]);
+      }
+      setNotice(payload.created ? '已进入 L2 沙箱队列。' : '该 commit 已有 L2 任务，没有重复创建。');
+      setSelectedRun(null);
+    } catch {
+      setL2Notice('无法连接后端，L2 任务没有提交。');
+    } finally {
+      setSubmittingL2(false);
+    }
+  }
+
   const coverage = reportObject(detail, 'coverage');
   const repository = reportObject(detail, 'repository');
+  const runtime = detail?.runtime_report ?? {};
+  const sandbox = runtime.sandbox && typeof runtime.sandbox === 'object'
+    ? runtime.sandbox as Record<string, unknown>
+    : {};
   const findingGroups = groupFindings(detail?.findings ?? []);
 
   return (
     <>
       <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-6">
-          <p className="mb-2 text-xs font-medium text-primary">TEST LAB · L1</p>
+          <p className="mb-2 text-xs font-medium text-primary">TEST LAB · 安全优先</p>
           <h1 className="text-2xl font-semibold tracking-tight">先判断能不能测</h1>
-          <p className="mt-1 text-sm text-muted-foreground">只做静态核验。陌生代码默认不可信，本阶段绝不运行。</p>
+          <p className="mt-1 text-sm text-muted-foreground">默认只做 L1；只有通过三道闸门的小项目才能进入 L2 沙箱。</p>
         </div>
 
         <section className="mb-6 rounded-lg border border-border bg-card p-4 sm:p-5" aria-label="创建静态核验">
@@ -183,7 +238,9 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                       <Clock3 className="size-4 shrink-0 text-primary" aria-hidden="true" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-medium">{item.project_title}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">{statusLabels[item.status] ?? item.status} · 不执行代码</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {statusLabels[item.status] ?? item.status} · {item.test_level} · {item.test_level === 'L1' ? '静态核验' : '最小权限沙箱'}
+                        </p>
                       </div>
                     </div>
                   ))}
@@ -211,10 +268,12 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                       >
                         <div className="min-w-0 pr-4">
                           <p className="truncate text-sm font-medium">{run.project_title}</p>
-                          <p className="mt-1 text-xs text-muted-foreground">L1 静态核验 · 未运行</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {run.test_level === 'L1' ? 'L1 静态核验 · 未运行' : `L2 沙箱 · ${run.score ?? '—'} 分`}
+                          </p>
                         </div>
                         <Badge variant="outline" className={`w-fit ${decisionClass(run.security_decision)}`}>
-                          {decisionLabels[run.security_decision ?? ''] ?? '待判断'}
+                          {runConclusionLabel(run)}
                         </Badge>
                         <span className="font-mono text-sm text-slate-200">{run.confidence} 级</span>
                         <span className="font-mono text-sm text-slate-200">{run.safety_score ?? '—'}</span>
@@ -242,9 +301,9 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
               <SheetHeader className="border-b border-border px-5 py-5 pr-14">
                 <div className="mb-2 flex items-center gap-2">
                   <Badge variant="outline" className={decisionClass(selectedRun.security_decision)}>
-                    {decisionLabels[selectedRun.security_decision ?? ''] ?? '待判断'}
+                    {runConclusionLabel(selectedRun)}
                   </Badge>
-                  <span className="text-xs text-muted-foreground">L1 · C 级静态证据</span>
+                  <span className="text-xs text-muted-foreground">{selectedRun.test_level} · {selectedRun.confidence} 级证据</span>
                 </div>
                 <SheetTitle>{selectedRun.project_title}</SheetTitle>
                 <SheetDescription>{selectedRun.conclusion ?? '报告尚未完成。'}</SheetDescription>
@@ -261,16 +320,30 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                     <ShieldAlert className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
                     <div>
                       <h3 className="text-xs font-semibold">UNTRUSTED CODE</h3>
-                      <p className="mt-1 text-xs leading-5 text-muted-foreground">本报告只读取仓库结构和有限文本；没有 clone、安装、构建、测试或 Demo 运行。</p>
+                      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+                        {selectedRun.test_level === 'L1'
+                          ? '本报告只读取仓库结构和有限文本；没有 clone、安装、构建、测试或 Demo 运行。'
+                          : '代码只在无网络、只读、非 root、限资源的临时容器中运行；宿主凭据和目录不进入容器。'}
+                      </p>
                     </div>
                   </div>
                 </section>
                 <section className="grid grid-cols-3 gap-3 border-y border-border py-4">
-                  <div><p className="text-[11px] text-muted-foreground">安全分</p><p className="mt-1 font-mono text-sm">{selectedRun.safety_score ?? '—'}</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">文件总数</p><p className="mt-1 font-mono text-sm">{reportScalar(repository.total_entries)}</p></div>
-                  <div><p className="text-[11px] text-muted-foreground">已读文本</p><p className="mt-1 font-mono text-sm">{reportScalar(repository.inspected_files)}</p></div>
+                  {selectedRun.test_level === 'L1' ? (
+                    <>
+                      <div><p className="text-[11px] text-muted-foreground">安全分</p><p className="mt-1 font-mono text-sm">{selectedRun.safety_score ?? '—'}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">文件总数</p><p className="mt-1 font-mono text-sm">{reportScalar(repository.total_entries)}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">已读文本</p><p className="mt-1 font-mono text-sm">{reportScalar(repository.inspected_files)}</p></div>
+                    </>
+                  ) : (
+                    <>
+                      <div><p className="text-[11px] text-muted-foreground">官方测试</p><p className="mt-1 font-mono text-sm">{reportScalar(runtime.official_test_result)}</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">耗时</p><p className="mt-1 font-mono text-sm">{reportScalar(sandbox.duration_seconds)}s</p></div>
+                      <div><p className="text-[11px] text-muted-foreground">得分</p><p className="mt-1 font-mono text-sm">{selectedRun.score ?? '—'}</p></div>
+                    </>
+                  )}
                 </section>
-                {findingGroups.length ? (
+                {selectedRun.test_level === 'L1' && findingGroups.length ? (
                   <section>
                     <h3 className="text-xs font-semibold text-muted-foreground">安全发现</h3>
                     <div className="mt-3 space-y-3">
@@ -303,13 +376,13 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                       })}
                     </div>
                   </section>
-                ) : detail ? (
+                ) : selectedRun.test_level === 'L1' && detail ? (
                   <section className="flex items-start gap-3 rounded-md border border-emerald-400/15 px-4 py-3">
                     <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-300" aria-hidden="true" />
                     <p className="text-xs leading-5 text-muted-foreground">当前策略未命中禁止项；这只代表可进入下一道评估，不代表代码安全。</p>
                   </section>
                 ) : null}
-                {detail ? (
+                {detail && selectedRun.test_level === 'L1' ? (
                   <details className="rounded-md border border-border px-4 py-3">
                     <summary className="cursor-pointer text-xs font-semibold">查看覆盖范围与文件证据</summary>
                     <div className="mt-4 space-y-4 border-t border-border pt-4">
@@ -332,7 +405,44 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                     </div>
                   </details>
                 ) : null}
+                {detail && selectedRun.test_level === 'L2' ? (
+                  <>
+                    <details className="rounded-md border border-border px-4 py-3">
+                      <summary className="cursor-pointer text-xs font-semibold">查看运行日志</summary>
+                      <div className="mt-3 space-y-3 border-t border-border pt-3">
+                        {detail.evidence.filter((item) => item.evidence_type === 'LOG').map((item) => (
+                          <div key={item.evidence_key}>
+                            <p className="text-[11px] text-muted-foreground">{item.title}</p>
+                            <pre className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap rounded bg-black/20 p-3 font-mono text-[11px] leading-5 text-slate-300">{item.content_text || '无输出'}</pre>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                    <details className="rounded-md border border-border px-4 py-3">
+                      <summary className="cursor-pointer text-xs font-semibold">查看 Claim 核对</summary>
+                      <div className="mt-3 space-y-3 border-t border-border pt-3">
+                        {detail.claim_verifications.length ? detail.claim_verifications.map((claim) => (
+                          <div key={claim.claim}>
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-xs text-slate-200">{claim.claim}</p>
+                              <Badge variant="outline" className="shrink-0 border-white/10 text-[10px]">{claim.status}</Badge>
+                            </div>
+                            <p className="mt-1 text-[11px] leading-5 text-muted-foreground">{claim.result}</p>
+                          </div>
+                        )) : <p className="text-xs text-muted-foreground">没有可核对的官方 Claim。</p>}
+                      </div>
+                    </details>
+                  </>
+                ) : null}
               </div>
+              {selectedRun.test_level === 'L1' && selectedRun.security_decision === 'ELIGIBLE_FOR_L2' ? (
+                <div className="border-t border-border px-5 py-4">
+                  {l2Notice ? <p className="mb-3 text-xs leading-5 text-amber-200">{l2Notice}</p> : null}
+                  <Button className="w-full" disabled={submittingL2 || !detail} onClick={() => submitL2(selectedRun)}>
+                    {submittingL2 ? '检查安全闸门中' : '进入 L2 沙箱'}
+                  </Button>
+                </div>
+              ) : null}
             </>
           ) : null}
         </SheetContent>
