@@ -4,7 +4,18 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.enums import EvidenceType, JobStatus, JobType, ProjectStatus, ScreeningDecision
+from app.core.enums import (
+    EvidenceType,
+    FindingSeverity,
+    JobStatus,
+    JobType,
+    PolicyAction,
+    ProjectStatus,
+    ScreeningDecision,
+    SecurityDecision,
+    TestConfidence,
+    TestLevel,
+)
 
 
 class JobCreate(BaseModel):
@@ -66,6 +77,14 @@ class ResearchSummary(BaseModel):
     created_at: datetime
 
 
+class TestSummary(BaseModel):
+    test_level: TestLevel
+    status: JobStatus
+    confidence: TestConfidence
+    security_decision: SecurityDecision | None
+    safety_score: int | None
+
+
 class ProjectListItem(BaseModel):
     id: str
     title: str
@@ -79,6 +98,7 @@ class ProjectListItem(BaseModel):
     last_commit_at: datetime | None
     screening: ScreeningSummary | None
     research: ResearchSummary | None
+    test: TestSummary | None
 
 
 class ProjectListResponse(BaseModel):
@@ -133,3 +153,79 @@ class TelegramWebhookResponse(BaseModel):
     accepted: bool
     reused: bool
     intent: str | None
+
+
+class L1QueueResponse(BaseModel):
+    created: bool
+    job: JobRead
+
+
+class TestProjectOption(BaseModel):
+    id: str
+    title: str
+    description: str | None
+    priority_score: float | None
+
+
+class TestQueueItem(BaseModel):
+    job_id: str
+    project_id: str
+    project_title: str
+    status: JobStatus
+    created_at: datetime
+    error_message: str | None
+
+
+class TestRunListItem(BaseModel):
+    id: str
+    project_id: str
+    project_title: str
+    test_level: TestLevel
+    status: JobStatus
+    confidence: TestConfidence
+    security_decision: SecurityDecision | None
+    safety_score: int | None
+    conclusion: str | None
+    requires_approval: bool
+    source_commit_sha: str | None
+    completed_at: datetime | None
+
+
+class TestLabResponse(BaseModel):
+    data_state: Literal["ready", "empty"]
+    available_projects: list[TestProjectOption]
+    queue: list[TestQueueItem]
+    runs: list[TestRunListItem]
+
+
+class SecurityFindingRead(BaseModel):
+    code: str
+    severity: FindingSeverity
+    policy_action: PolicyAction
+    title: str
+    detail: str
+    source_path: str
+    source_url: str
+    line_number: int
+    evidence_excerpt: str | None
+
+
+class TestArtifactRead(BaseModel):
+    category: str
+    path: str
+    source_url: str
+    object_sha: str | None
+    size_bytes: int | None
+    inspected: bool
+    content_truncated: bool
+
+
+class TestRunDetailResponse(TestRunListItem):
+    policy_version: str
+    source_ref: str | None
+    environment: dict[str, Any]
+    static_report: dict[str, Any]
+    started_at: datetime | None
+    error_message: str | None
+    findings: list[SecurityFindingRead]
+    artifacts: list[TestArtifactRead]

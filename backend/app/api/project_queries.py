@@ -16,6 +16,7 @@ from app.db.models import (
     ResearchEvidence,
     ResearchReport,
     SystemJob,
+    TestRun,
 )
 
 
@@ -26,6 +27,7 @@ class ProjectView:
     previous_metric: ProjectMetricSnapshot | None
     latest_screening: ProjectScreening | None
     latest_research: ResearchReport | None
+    latest_test: TestRun | None
     source_names: list[str]
 
     @property
@@ -66,6 +68,12 @@ async def build_project_view(session: AsyncSession, project: Project) -> Project
         .order_by(ResearchReport.created_at.desc())
         .limit(1)
     )
+    latest_test = await session.scalar(
+        select(TestRun)
+        .where(TestRun.project_id == project.id)
+        .order_by(TestRun.created_at.desc())
+        .limit(1)
+    )
     source_names = [
         source.value
         for source in await session.scalars(
@@ -80,6 +88,7 @@ async def build_project_view(session: AsyncSession, project: Project) -> Project
         previous_metric=metrics[1] if len(metrics) > 1 else None,
         latest_screening=latest_screening,
         latest_research=latest_research,
+        latest_test=latest_test,
         source_names=source_names,
     )
 

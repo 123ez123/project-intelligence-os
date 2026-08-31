@@ -26,9 +26,14 @@ from app.core.enums import (
     JobType,
     ProjectStatus,
     ScreeningDecision,
+    SecurityDecision,
     SourceType,
+    FindingSeverity,
+    PolicyAction,
     TelegramOutboxStatus,
     TelegramUpdateStatus,
+    TestConfidence,
+    TestLevel,
 )
 from app.db.base import Base, IdMixin, TimestampMixin, utc_now
 
@@ -81,6 +86,9 @@ class Project(IdMixin, TimestampMixin, Base):
         back_populates="project", cascade="all, delete-orphan"
     )
     research_reports: Mapped[list["ResearchReport"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    test_runs: Mapped[list["TestRun"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
 
@@ -369,3 +377,101 @@ class TelegramDigest(IdMixin, TimestampMixin, Base):
     outbox_id: Mapped[str | None] = mapped_column(
         ForeignKey("telegram_outbox.id", ondelete="SET NULL")
     )
+
+
+class TestRun(IdMixin, TimestampMixin, Base):
+    __tablename__ = "test_runs"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_test_runs_job"),
+        Index("idx_test_runs_owner_status_created", "owner_id", "status", "created_at"),
+        Index("idx_test_runs_project_created", "project_id", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[str] = mapped_column(ForeignKey("system_jobs.id", ondelete="CASCADE"), nullable=False)
+    test_level: Mapped[TestLevel] = mapped_column(
+        enum_column(TestLevel, "test_level"), default=TestLevel.L1, nullable=False
+    )
+    status: Mapped[JobStatus] = mapped_column(
+        enum_column(JobStatus, "test_run_status"), default=JobStatus.RUNNING, nullable=False
+    )
+    confidence: Mapped[TestConfidence] = mapped_column(
+        enum_column(TestConfidence, "test_confidence"), default=TestConfidence.C, nullable=False
+    )
+    security_decision: Mapped[SecurityDecision | None] = mapped_column(
+        enum_column(SecurityDecision, "security_decision")
+    )
+    policy_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    source_ref: Mapped[str | None] = mapped_column(String(255))
+    source_commit_sha: Mapped[str | None] = mapped_column(String(80))
+    environment: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    static_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    safety_score: Mapped[int | None] = mapped_column(Integer)
+    conclusion: Mapped[str | None] = mapped_column(Text)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_message: Mapped[str | None] = mapped_column(Text)
+
+    project: Mapped[Project] = relationship(back_populates="test_runs")
+    artifacts: Mapped[list["TestArtifact"]] = relationship(
+        back_populates="test_run", cascade="all, delete-orphan"
+    )
+    findings: Mapped[list["SecurityFinding"]] = relationship(
+        back_populates="test_run", cascade="all, delete-orphan"
+    )
+
+
+class TestArtifact(IdMixin, Base):
+    __tablename__ = "test_artifacts"
+    __table_args__ = (
+        UniqueConstraint("test_run_id", "path", name="uq_test_artifacts_run_path"),
+        Index("idx_test_artifacts_run_category", "test_run_id", "category"),
+    )
+
+    test_run_id: Mapped[str] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    object_sha: Mapped[str | None] = mapped_column(String(80))
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    inspected: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    content_truncated: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    test_run: Mapped[TestRun] = relationship(back_populates="artifacts")
+
+
+class SecurityFinding(IdMixin, Base):
+    __tablename__ = "security_findings"
+    __table_args__ = (
+        UniqueConstraint(
+            "test_run_id", "code", "source_path", "line_number",
+            name="uq_security_findings_run_location",
+        ),
+        Index("idx_security_findings_run_severity", "test_run_id", "severity"),
+    )
+
+    test_run_id: Mapped[str] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(120), nullable=False)
+    severity: Mapped[FindingSeverity] = mapped_column(
+        enum_column(FindingSeverity, "finding_severity"), nullable=False
+    )
+    policy_action: Mapped[PolicyAction] = mapped_column(
+        enum_column(PolicyAction, "policy_action"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)
+    source_path: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    line_number: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    evidence_excerpt: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    test_run: Mapped[TestRun] = relationship(back_populates="findings")

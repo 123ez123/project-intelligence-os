@@ -22,6 +22,8 @@ from app.telegram_bot.digest import ensure_daily_digest
 from app.telegram_bot.dispatcher import dispatch_pending_outbox
 from app.telegram_bot.provider import TelegramBotClient
 from app.telegram_bot.worker import process_telegram_research_jobs
+from app.test_lab.service import queue_l1_verification
+from app.test_lab.worker import process_l1_jobs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,6 +52,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process queued Telegram URL/project research jobs",
     )
     telegram_research.add_argument("--limit", type=int, default=10)
+    l1_queue = commands.add_parser(
+        "test-lab-queue-l1",
+        help="Queue L1 static verification without running repository code",
+    )
+    l1_queue.add_argument("--project-id", required=True)
+    l1_process = commands.add_parser(
+        "test-lab-process-l1",
+        help="Process queued L1 static verification jobs",
+    )
+    l1_process.add_argument("--limit", type=int, default=10)
     return parser
 
 
@@ -356,6 +368,52 @@ async def process_telegram_research(limit: int) -> int:
     return 0 if summary.failed == 0 else 1
 
 
+async def queue_l1(project_id: str) -> int:
+    settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with SessionFactory() as session:
+        creation = await queue_l1_verification(
+            session,
+            owner_id=owner.id,
+            project_id=project_id,
+            requested_by="CLI",
+        )
+    print(
+        json.dumps(
+            {
+                "created": creation.created,
+                "job_id": creation.job.id,
+                "status": creation.job.status.value,
+                "code_executed": False,
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+async def process_l1(limit: int) -> int:
+    if not 1 <= limit <= 100:
+        raise ValueError("--limit must be between 1 and 100")
+    settings = get_settings()
+    async with GitHubClient(
+        token=settings.github_token,
+        api_base_url=settings.github_api_base_url,
+        api_version=settings.github_api_version,
+        timeout_seconds=settings.github_request_timeout_seconds,
+        max_retries=settings.github_max_retries,
+    ) as client:
+        async with SessionFactory() as session:
+            summary = await process_l1_jobs(
+                session,
+                settings=settings,
+                github_client=client,
+                limit=limit,
+            )
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -372,6 +430,10 @@ async def async_main() -> int:
         return await set_telegram_webhook(args.url)
     if args.command == "telegram-process-research":
         return await process_telegram_research(args.limit)
+    if args.command == "test-lab-queue-l1":
+        return await queue_l1(args.project_id)
+    if args.command == "test-lab-process-l1":
+        return await process_l1(args.limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 

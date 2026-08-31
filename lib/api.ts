@@ -27,6 +27,13 @@ export type ProjectItem = {
   last_commit_at: string | null;
   screening: ScreeningSummary | null;
   research: ResearchSummary | null;
+  test: {
+    test_level: 'L1' | 'L2' | 'L3';
+    status: string;
+    confidence: 'A' | 'B' | 'C' | 'D';
+    security_decision: 'ELIGIBLE_FOR_L2' | 'APPROVAL_REQUIRED' | 'BLOCKED' | 'INSUFFICIENT_EVIDENCE' | null;
+    safety_score: number | null;
+  } | null;
 };
 
 export type ProjectListResponse = {
@@ -73,6 +80,73 @@ export type DashboardData = {
   } | null;
 };
 
+export type TestProjectOption = {
+  id: string;
+  title: string;
+  description: string | null;
+  priority_score: number | null;
+};
+
+export type TestQueueItem = {
+  job_id: string;
+  project_id: string;
+  project_title: string;
+  status: string;
+  created_at: string;
+  error_message: string | null;
+};
+
+export type TestRunItem = {
+  id: string;
+  project_id: string;
+  project_title: string;
+  test_level: 'L1' | 'L2' | 'L3';
+  status: string;
+  confidence: 'A' | 'B' | 'C' | 'D';
+  security_decision: 'ELIGIBLE_FOR_L2' | 'APPROVAL_REQUIRED' | 'BLOCKED' | 'INSUFFICIENT_EVIDENCE' | null;
+  safety_score: number | null;
+  conclusion: string | null;
+  requires_approval: boolean;
+  source_commit_sha: string | null;
+  completed_at: string | null;
+};
+
+export type TestLabData = {
+  data_state: 'ready' | 'empty';
+  available_projects: TestProjectOption[];
+  queue: TestQueueItem[];
+  runs: TestRunItem[];
+};
+
+export type TestRunDetail = TestRunItem & {
+  policy_version: string;
+  source_ref: string | null;
+  environment: Record<string, unknown>;
+  static_report: Record<string, unknown>;
+  started_at: string | null;
+  error_message: string | null;
+  findings: Array<{
+    code: string;
+    severity: string;
+    policy_action: string;
+    title: string;
+    detail: string;
+    source_path: string;
+    source_url: string;
+    line_number: number;
+    evidence_excerpt: string | null;
+  }>;
+  artifacts: Array<{
+    category: string;
+    path: string;
+    source_url: string;
+    object_sha: string | null;
+    size_bytes: number | null;
+    inspected: boolean;
+    content_truncated: boolean;
+  }>;
+};
+
 export type DataResult<T> = {
   state: 'ready' | 'empty' | 'unconfigured' | 'error';
   data: T | null;
@@ -116,4 +190,10 @@ export function loadProjects(): Promise<DataResult<ProjectListResponse>> {
 
 export function loadDashboard(): Promise<DataResult<DashboardData>> {
   return load<DashboardData>('/api/v1/dashboard');
+}
+
+export async function loadTestLab(): Promise<DataResult<TestLabData>> {
+  const result = await load<TestLabData>('/api/v1/test-lab');
+  if (result.data?.data_state === 'empty') return { ...result, state: 'empty' };
+  return result;
 }

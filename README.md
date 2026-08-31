@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 3 已完成：除 GitHub 发现、AI 初筛、证据研究和真实工作台外，已建立 Telegram Daily Digest、遥控和 GitHub URL Research。
+> Phase 4 已完成：在发现、研究和 Telegram 遥控之上，已建立不运行陌生代码的 Test Lab L1 静态核验与 Security Policy。
 
 ## 开始前必读
 
@@ -27,8 +27,10 @@
 - Telegram webhook 验签、单 chat allowlist、重复 update 幂等和 Outbox。
 - 只推荐已完成初筛项目的每日 Top 5 Digest。
 - Telegram 自然语言序号操作和公开 GitHub URL 受控研究入口。
+- GitHub commit 固定的 L1 静态核验、C 级可信度、风险证据和安全决策。
+- 真实 Test Lab 列表与报告 Drawer；项目列表首层显示最新测试状态。
 
-还不可用：内置常驻 Scheduler、HN/Reddit 采集、普通网页 URL 研究、Docker 实测、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，系统会如实显示待配置，不发起付费请求。
+还不可用：内置常驻 Scheduler、HN/Reddit 采集、普通网页 URL 研究、Docker L2 实测、Claim Verification、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，系统会如实显示待配置，不发起付费请求。
 
 ## 环境需求
 
@@ -86,6 +88,15 @@ uv run --project backend python -m app.cli telegram-send-outbox --limit 20
 
 详细安全配置和 webhook 步骤见 [`docs/PHASE_3_TELEGRAM_REMOTE.md`](./docs/PHASE_3_TELEGRAM_REMOTE.md)。
 
+## L1 静态核验
+
+```bash
+uv run --project backend python -m app.cli test-lab-queue-l1 --project-id <project_id>
+uv run --project backend python -m app.cli test-lab-process-l1 --limit 10
+```
+
+L1 只读取公开 GitHub 文件，不 clone、安装或运行代码。策略、证据边界和真实验证见 [`docs/PHASE_4_TEST_LAB_L1.md`](./docs/PHASE_4_TEST_LAB_L1.md)。
+
 ## 启动
 
 终端 1：
@@ -127,6 +138,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 3 Telegram Daily Digest、GitHub URL Research 和自然语言遥控起点已完成。
-- 下一步：Phase 4 Test Lab L1 与 Security Policy。
+- 当前：Phase 4 Test Lab L1 与 Security Policy 已完成。
+- 下一步：Phase 5 Docker L2 Sandbox、Claim Verification 与运行证据。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

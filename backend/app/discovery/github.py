@@ -60,6 +60,7 @@ class GitHubRepository(BaseModel):
     created_at: datetime | None = None
     updated_at: datetime | None = None
     pushed_at: datetime | None = None
+    default_branch: str = "main"
 
 
 class GitHubSearchPayload(BaseModel):
@@ -95,6 +96,34 @@ class GitHubIssue(BaseModel):
     body: str | None = None
     comments: int = 0
     pull_request: dict[str, Any] | None = None
+
+
+class GitHubCommit(BaseModel):
+    sha: str
+    html_url: str
+
+
+class GitHubTreeEntry(BaseModel):
+    path: str
+    mode: str
+    type: str
+    sha: str | None = None
+    size: int | None = None
+
+
+class GitHubTreePayload(BaseModel):
+    sha: str
+    truncated: bool = False
+    tree: list[GitHubTreeEntry]
+
+
+class GitHubContentFile(BaseModel):
+    type: str
+    encoding: str | None = None
+    content: str | None = None
+    sha: str
+    size: int
+    html_url: str | None = None
 
 
 @dataclass(frozen=True)
@@ -289,6 +318,68 @@ class GitHubClient:
             return GitHubRepository.model_validate(payload)
         except ValidationError as exc:
             raise GitHubAPIError("GitHub repository response schema is invalid") from exc
+
+    async def get_commit(self, full_name: str, ref: str) -> GitHubCommit:
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/commits/{quote(ref, safe='')}"
+        )
+        try:
+            return GitHubCommit.model_validate(payload)
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub commit response schema is invalid") from exc
+
+    async def get_tree(self, full_name: str, ref: str) -> GitHubTreePayload:
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/git/trees/{quote(ref, safe='')}",
+            params={"recursive": "1"},
+        )
+        try:
+            return GitHubTreePayload.model_validate(payload)
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub tree response schema is invalid") from exc
+
+    async def get_file_text(
+        self,
+        full_name: str,
+        path: str,
+        *,
+        ref: str,
+        max_bytes: int = 256_000,
+        max_characters: int = 40_000,
+    ) -> dict[str, Any] | None:
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/contents/{quote(path, safe='/')}",
+            params={"ref": ref},
+            allow_not_found=True,
+        )
+        if payload is None:
+            return None
+        try:
+            content_file = GitHubContentFile.model_validate(payload)
+            if content_file.type != "file" or content_file.encoding != "base64":
+                raise ValueError("unsupported repository content")
+            if content_file.size > max_bytes or content_file.content is None:
+                return {
+                    "path": path,
+                    "sha": content_file.sha,
+                    "size": content_file.size,
+                    "url": content_file.html_url,
+                    "content": None,
+                    "truncated": True,
+                }
+            decoded = base64.b64decode(content_file.content, validate=False).decode(
+                "utf-8", errors="replace"
+            )
+        except (ValidationError, ValueError) as exc:
+            raise GitHubAPIError("GitHub content response schema is invalid") from exc
+        return {
+            "path": path,
+            "sha": content_file.sha,
+            "size": content_file.size,
+            "url": content_file.html_url,
+            "content": decoded[:max_characters],
+            "truncated": len(decoded) > max_characters,
+        }
 
     async def get_readme(self, full_name: str, *, max_characters: int = 24000) -> dict[str, str] | None:
         payload, _ = await self._request_json(

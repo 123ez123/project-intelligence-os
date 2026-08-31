@@ -38,6 +38,13 @@ const evidenceLabels: Record<string, string> = {
   TEST_EVIDENCE: '实测证据',
 };
 
+const testLabels: Record<string, string> = {
+  ELIGIBLE_FOR_L2: 'L1 可继续评估',
+  APPROVAL_REQUIRED: 'L1 待批准',
+  BLOCKED: 'L1 已阻止',
+  INSUFFICIENT_EVIDENCE: 'L1 证据不足',
+};
+
 const reportFields = [
   ['what_it_is', '它是什么'],
   ['problem_solved', '解决什么问题'],
@@ -193,7 +200,9 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
                     <span className="font-mono text-sm text-primary">{project.trend_percent == null ? '—' : `${project.trend_percent > 0 ? '+' : ''}${project.trend_percent}%`}</span>
                   </div>
                   <Badge variant="outline" className="w-fit border-white/10 bg-white/5 text-slate-300">
-                    {project.research ? '研究完成' : statusLabels[project.status] ?? project.status}
+                    {project.test
+                      ? testLabels[project.test.security_decision ?? ''] ?? 'L1 核验中'
+                      : project.research ? '研究完成' : statusLabels[project.status] ?? project.status}
                   </Badge>
                   <ChevronRight className="hidden size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 lg:block" aria-hidden="true" />
                 </button>
@@ -229,6 +238,13 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
                   <h3 className="text-xs font-semibold text-muted-foreground">研究摘要</h3>
                   <p className="mt-2 text-sm leading-6 text-slate-200">{selected.research?.executive_summary || '研究报告尚未生成。'}</p>
                 </section>
+                {selected.test ? (
+                  <section className="rounded-md border border-border px-4 py-3">
+                    <h3 className="text-xs font-semibold text-muted-foreground">L1 静态核验</h3>
+                    <p className="mt-2 text-sm text-slate-200">{testLabels[selected.test.security_decision ?? ''] ?? '核验处理中'}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">可信度 {selected.test.confidence} · 安全分 {selected.test.safety_score ?? '—'} · 未运行项目代码</p>
+                  </section>
+                ) : null}
                 {detailLoading ? (
                   <p className="text-xs text-muted-foreground">正在读取详细证据…</p>
                 ) : detail ? (

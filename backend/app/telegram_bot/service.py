@@ -9,16 +9,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.project_queries import dashboard_counts
 from app.core.enums import (
     JobType,
+    JobStatus,
     ProjectStatus,
     TelegramIntent,
     TelegramUpdateStatus,
 )
-from app.db.models import Project, TelegramDigest, TelegramUpdate
+from app.db.models import Project, TelegramDigest, TelegramUpdate, TestRun
 from app.jobs.service import create_job
 from app.telegram_bot.digest import ensure_daily_digest
 from app.telegram_bot.intents import ParsedIntent, parse_intent
 from app.telegram_bot.outbox import queue_outbox
 from app.telegram_bot.schemas import TelegramUpdatePayload
+from app.test_lab.service import queue_l1_verification
 from app.users.service import ensure_owner
 
 
@@ -203,7 +205,38 @@ async def _handle_intent(
                 ),
             }
         elif parsed.intent == TelegramIntent.TEST_ORDINAL:
-            text = "测试安全闸门将在 Phase 4 建立，本次没有执行任何代码。"
+            creation = await queue_l1_verification(
+                session,
+                owner_id=owner_id,
+                project_id=project.id,
+                requested_by="TELEGRAM",
+                request_suffix=f"telegram-{update.update_id}",
+                context={"chat_id": chat_id, "telegram_update_id": update.update_id},
+            )
+            if creation.job.status == JobStatus.SUCCEEDED:
+                run = await session.scalar(select(TestRun).where(TestRun.job_id == creation.job.id))
+                text = (
+                    f"{project.title} 已有 L1 静态核验结果："
+                    f"{run.conclusion if run else '报告已完成'}\n"
+                    "可信度 C；没有安装或运行任何项目代码。"
+                )
+            else:
+                text = (
+                    f"已将 {project.title} 加入 L1 静态核验队列。"
+                    "本阶段只读取公开仓库文件，不安装或运行任何项目代码。"
+                )
+            return {
+                "project_id": project.id,
+                "job_id": creation.job.id,
+                "job_reused": not creation.created,
+                "outbox_id": await _reply(
+                    session,
+                    owner_id=owner_id,
+                    chat_id=chat_id,
+                    update=update,
+                    text=text,
+                ),
+            }
         else:
             text = "内容生成尚未开放，本次没有生成或发布内容。"
         return {
@@ -223,7 +256,7 @@ async def _handle_intent(
         "• 深扒、收藏或忽略 Digest 中的某个项目\n"
         "• 查看系统状态\n"
         "• 接收公开 GitHub 仓库 URL\n\n"
-        "其他网页 URL、真实测试和内容生成尚未开放，不会偷偷执行。"
+        "其他网页 URL、运行时实测和内容生成尚未开放，不会偷偷执行。"
     )
     return {
         "outbox_id": await _reply(

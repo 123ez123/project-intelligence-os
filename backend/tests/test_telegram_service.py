@@ -19,6 +19,7 @@ from app.db.models import (
     TelegramDigest,
     TelegramOutbox,
     TelegramUpdate,
+    TestRun as DbTestRun,
 )
 from app.jobs.service import create_job
 from app.telegram_bot.digest import ensure_daily_digest
@@ -203,7 +204,7 @@ async def test_ordinal_save_uses_latest_digest_mapping(session, owner):
 
 
 @pytest.mark.asyncio
-async def test_test_command_does_not_create_test_job(session, owner):
+async def test_test_command_queues_l1_without_running_code(session, owner):
     await add_screened_project(session, owner, index=1)
     await ensure_daily_digest(
         session,
@@ -225,12 +226,17 @@ async def test_test_command_does_not_create_test_job(session, owner):
 
     assert await session.scalar(
         select(func.count(SystemJob.id)).where(SystemJob.job_type == JobType.TEST)
-    ) == 0
+    ) == 1
+    job = await session.scalar(select(SystemJob).where(SystemJob.job_type == JobType.TEST))
+    assert job is not None
+    assert job.payload["kind"] == "L1_STATIC_VERIFICATION"
+    assert job.status.value == "QUEUED"
+    assert await session.scalar(select(func.count(DbTestRun.id))) == 0
     reply = await session.scalar(
         select(TelegramOutbox).where(TelegramOutbox.dedupe_key == "telegram:update:1004:reply")
     )
     assert reply is not None
-    assert "没有执行任何代码" in reply.text
+    assert "不安装或运行任何项目代码" in reply.text
 
 
 class FakeTelegramClient:

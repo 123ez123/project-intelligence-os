@@ -22,6 +22,15 @@ from app.api.schemas import (
     ReadyResponse,
     ScreeningSummary,
     TelegramWebhookResponse,
+    L1QueueResponse,
+    SecurityFindingRead,
+    TestArtifactRead,
+    TestLabResponse,
+    TestProjectOption,
+    TestQueueItem,
+    TestRunDetailResponse,
+    TestRunListItem,
+    TestSummary,
 )
 from app.api.project_queries import (
     ProjectView,
@@ -32,7 +41,7 @@ from app.api.project_queries import (
 )
 from app.core.config import get_settings
 from app.core.enums import ProjectStatus
-from app.db.models import Project, SystemJob
+from app.db.models import Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
 from app.telegram_bot.schemas import TelegramUpdatePayload
@@ -41,6 +50,8 @@ from app.telegram_bot.service import (
     ingest_update,
     verify_webhook_secret,
 )
+from app.test_lab.queries import load_test_lab_snapshot, load_test_run_bundle
+from app.test_lab.service import queue_l1_verification
 from app.users.service import find_owner_by_email
 
 
@@ -82,6 +93,17 @@ def _project_item(view: ProjectView) -> ProjectListItem:
                 created_at=research.created_at,
             )
             if research
+            else None
+        ),
+        test=(
+            TestSummary(
+                test_level=view.latest_test.test_level,
+                status=view.latest_test.status,
+                confidence=view.latest_test.confidence,
+                security_decision=view.latest_test.security_decision,
+                safety_score=view.latest_test.safety_score,
+            )
+            if view.latest_test
             else None
         ),
     )
@@ -346,4 +368,123 @@ async def telegram_webhook(
         accepted=True,
         reused=result.reused,
         intent=result.intent.value if result.intent else None,
+    )
+
+
+def _test_run_item(run: TestRun, project_title: str) -> TestRunListItem:
+    return TestRunListItem(
+        id=run.id,
+        project_id=run.project_id,
+        project_title=project_title,
+        test_level=run.test_level,
+        status=run.status,
+        confidence=run.confidence,
+        security_decision=run.security_decision,
+        safety_score=run.safety_score,
+        conclusion=run.conclusion,
+        requires_approval=run.requires_approval,
+        source_commit_sha=run.source_commit_sha,
+        completed_at=run.completed_at,
+    )
+
+
+@router.get("/api/v1/test-lab", response_model=TestLabResponse, tags=["test-lab"])
+async def get_test_lab(session: AsyncSession = Depends(get_session)) -> TestLabResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        return TestLabResponse(data_state="empty", available_projects=[], queue=[], runs=[])
+
+    snapshot = await load_test_lab_snapshot(session, owner_id=owner.id)
+    project_options = [
+        TestProjectOption(
+            id=item.project.id,
+            title=item.project.title,
+            description=item.project.description,
+            priority_score=item.priority_score,
+        )
+        for item in snapshot.projects
+    ]
+    queue = [
+        TestQueueItem(
+            job_id=item.job.id,
+            project_id=item.project_id,
+            project_title=item.project_title,
+            status=item.job.status,
+            created_at=item.job.created_at,
+            error_message=item.job.error_message,
+        )
+        for item in snapshot.queue
+    ]
+    run_items = [_test_run_item(item.run, item.project_title) for item in snapshot.runs]
+    return TestLabResponse(
+        data_state="ready" if queue or run_items else "empty",
+        available_projects=project_options,
+        queue=queue,
+        runs=run_items,
+    )
+
+
+@router.post(
+    "/api/v1/projects/{project_id}/l1-verification",
+    response_model=L1QueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["test-lab"],
+)
+async def submit_l1_verification(
+    project_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> L1QueueResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    try:
+        creation = await queue_l1_verification(
+            session,
+            owner_id=owner.id,
+            project_id=project_id,
+            requested_by="WEB",
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found") from exc
+    return L1QueueResponse(created=creation.created, job=JobRead.model_validate(creation.job))
+
+
+@router.get(
+    "/api/v1/test-lab/{test_run_id}",
+    response_model=TestRunDetailResponse,
+    tags=["test-lab"],
+)
+async def get_test_run_detail(
+    test_run_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> TestRunDetailResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    bundle = (
+        await load_test_run_bundle(session, owner_id=owner.id, test_run_id=test_run_id)
+        if owner is not None
+        else None
+    )
+    if bundle is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Test run not found")
+    run = bundle.run
+    base = _test_run_item(run, bundle.project_title)
+    return TestRunDetailResponse(
+        **base.model_dump(),
+        policy_version=run.policy_version,
+        source_ref=run.source_ref,
+        environment=run.environment,
+        static_report=run.static_report,
+        started_at=run.started_at,
+        error_message=run.error_message,
+        findings=[
+            SecurityFindingRead.model_validate(item, from_attributes=True)
+            for item in bundle.findings
+        ],
+        artifacts=[
+            TestArtifactRead.model_validate(item, from_attributes=True)
+            for item in bundle.artifacts
+        ],
     )

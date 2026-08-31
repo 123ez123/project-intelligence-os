@@ -107,3 +107,37 @@ class TelegramIntent(StrEnum):
     CONTENT_ORDINAL = "CONTENT_ORDINAL"
     SYSTEM_STATUS = "SYSTEM_STATUS"
     HELP = "HELP"
+
+
+class TestLevel(StrEnum):
+    L1 = "L1"
+    L2 = "L2"
+    L3 = "L3"
+
+
+class TestConfidence(StrEnum):
+    A = "A"
+    B = "B"
+    C = "C"
+    D = "D"
+
+
+class SecurityDecision(StrEnum):
+    ELIGIBLE_FOR_L2 = "ELIGIBLE_FOR_L2"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    BLOCKED = "BLOCKED"
+    INSUFFICIENT_EVIDENCE = "INSUFFICIENT_EVIDENCE"
+
+
+class FindingSeverity(StrEnum):
+    INFO = "INFO"
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
+
+
+class PolicyAction(StrEnum):
+    REVIEW = "REVIEW"
+    APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
+    BLOCK = "BLOCK"

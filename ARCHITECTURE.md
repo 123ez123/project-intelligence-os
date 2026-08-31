@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 3 已在 GitHub/AI/Web 闭环上增加 Telegram Digest、幂等 Webhook、Outbox 和公开 GitHub URL Research；仍不执行任何陌生代码。
+- Phase 4 已在 GitHub/AI/Telegram 闭环上增加 Test Lab L1、固定 commit 的静态证据与 Security Policy；仍不执行任何陌生代码。
 
 ## 2. Proposed Architecture
 
@@ -59,6 +59,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 │  │  ├─ providers/       # LLM/Image 合同、Router 与适配器
 │  │  ├─ prompts/         # 版本化 Prompt + 严格 schema
 │  │  ├─ analysis/        # 初筛、研究与付费 Job 执行器
+│  │  ├─ test_lab/        # L1 静态核验、安全策略与 Worker
 │  │  ├─ budget/          # 事前预留、释放与结算
 │  │  └─ main.py
 │  ├─ alembic/                 # PostgreSQL 迁移
@@ -127,6 +128,9 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - L3：GPU、付费 API、真实账号/凭据、生产、敏感权限默认必须人工批准。
 - 明确禁止/默认批准：privileged Docker、Docker Socket、宿主敏感目录、sudo、SSH key、浏览器 Cookie、私人文件/API key、真实数据库/账号、不必要局域网和异常系统权限。
 - 测试可信度 A/B/C/D 与测试层级分开记录；D 级绝不能写“我实测”。
+- Phase 4 L1 只调用 GitHub commit/tree/content 只读接口；先固定 commit，再读取最多 20 份关键文本和保存最多 250 个文件索引。
+- 静态报告固定为 C 级，运行时字段为 `NOT_RUN`；GitHub tree 截断或关键文本完全不可读时必须返回证据不足。
+- 安全分是版本化启发式，不是安全认证；高优先度只影响排队，不能改变 `BLOCKED / APPROVAL_REQUIRED` 决策。
 
 ### Persona Learning
 
@@ -147,7 +151,7 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - Webhook 必须同时通过 `X-Telegram-Bot-Api-Secret-Token` 和单 chat allowlist；未授权 chat 在落库前拒绝。
 - Webhook 只做快速解析、状态更新和入队；GitHub 读取、AI 研究和 Telegram 发送由独立 Worker/Outbox 执行。
 - Daily Digest 只选已初筛且相关的项目，保存当日项目顺序，让“收藏第二个”能确定映射。
-- `TEST_ORDINAL` 和内容指令在安全/内容阶段完成前只返回未执行说明，不提前越权。
+- `TEST_ORDINAL` 在 Phase 4 只提交幂等 L1 静态核验；运行时测试和内容指令仍不提前越权。
 
 ### Cost Guard
 
@@ -195,9 +199,17 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | `telegram_outbox` | 待发回复、有限尝试和 Provider message id | dedupe_key 唯一 |
 | `telegram_digests` | 每日 Top 5 文本和序号到 Project 的映射 | owner + chat + date 唯一 |
 
+### Phase 4 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `test_runs` | L1/L2/L3、可信度、安全决策和结构化报告 | job_id 唯一 |
+| `test_artifacts` | 固定 commit 的文件证据索引 | test_run + path 唯一 |
+| `security_findings` | 逐行风险、严重度与策略动作 | run + code + path + line 唯一 |
+
 ### 后续按 Phase 建表
 
-- Phase 4/5：`test_runs`、`test_artifacts`、`claim_verifications`。
+- Phase 5：`claim_verifications` 与运行时证据扩展。
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
 - Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
 - Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
@@ -217,6 +229,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `GET /api/v1/dashboard`、`GET /api/v1/projects`、`GET /api/v1/projects/{id}` 和项目 action：Phase 2 真实 Web 数据合同。
 - `POST /api/v1/telegram/webhook`：Phase 3 Telegram 验签、allowlist 和 update 幂等入口。
 - `telegram-digest / telegram-process-research / telegram-send-outbox / telegram-set-webhook`：Phase 3 可调度的单次执行入口。
+- `POST /api/v1/projects/{id}/l1-verification`、`GET /api/v1/test-lab` 和详情：Phase 4 静态核验合同。
+- `test-lab-queue-l1 / test-lab-process-l1`：Phase 4 可调度的 L1 单次执行入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -281,3 +295,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. GitHub URL 先入队，Worker 取官方 API 真实数据再进 AI 子 Job；付费子 Job 仍经过 Phase 2 预算闸门。
 4. 回复先入 Outbox，Provider 发送限流时当次停止，单条消息最多尝试 3 次。
 5. 普通网页 URL、真实测试、内容生成和内置常驻 Scheduler 不在本阶段。
+
+## 13. Phase 4 Implemented Boundary
+
+1. 所有仓库是 `UNTRUSTED_CODE`；L1 只读 GitHub API，不 clone、不安装、不运行。
+2. 报告保存 commit、覆盖范围、依赖清单、安装提示、测试/Demo 路径、风险和明确的 `NOT_RUN` 字段。
+3. `BLOCKED / APPROVAL_REQUIRED / INSUFFICIENT_EVIDENCE` 都不能进入自动 L2；`ELIGIBLE_FOR_L2` 也只代表可进入下一道成本/沙箱评估。
+4. 凭据证据摘录必须脱敏；可能敏感的文件只读路径，不读取内容，避免复制 Secret。
+5. Docker L2、Claim Verification、运行日志/截图和资源指标属于 Phase 5。

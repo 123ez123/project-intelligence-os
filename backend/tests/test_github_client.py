@@ -204,6 +204,65 @@ async def test_get_repository_reads_exact_public_repo():
 
 
 @pytest.mark.asyncio
+async def test_static_verification_endpoints_pin_commit_and_decode_file():
+    encoded = base64.b64encode(b"FROM python:3.12-slim\n").decode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/repos/example/repo/commits/main":
+            return httpx.Response(
+                200,
+                json={"sha": "commit123", "html_url": "https://github.com/example/repo/commit/commit123"},
+            )
+        if request.url.path == "/repos/example/repo/git/trees/commit123":
+            assert request.url.params["recursive"] == "1"
+            return httpx.Response(
+                200,
+                json={
+                    "sha": "tree123",
+                    "truncated": False,
+                    "tree": [
+                        {"path": "Dockerfile", "mode": "100644", "type": "blob", "sha": "blob123", "size": 22}
+                    ],
+                },
+            )
+        if request.url.path == "/repos/example/repo/contents/Dockerfile":
+            assert request.url.params["ref"] == "commit123"
+            return httpx.Response(
+                200,
+                json={
+                    "type": "file",
+                    "encoding": "base64",
+                    "content": encoded,
+                    "sha": "blob123",
+                    "size": 22,
+                    "html_url": "https://github.com/example/repo/blob/commit123/Dockerfile",
+                },
+            )
+        raise AssertionError(f"unexpected request: {request.url}")
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.github.test"
+    ) as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        commit = await client.get_commit("example/repo", "main")
+        tree = await client.get_tree("example/repo", commit.sha)
+        content = await client.get_file_text("example/repo", "Dockerfile", ref=commit.sha)
+
+    assert commit.sha == "commit123"
+    assert tree.sha == "tree123"
+    assert tree.tree[0].path == "Dockerfile"
+    assert content is not None
+    assert content["content"] == "FROM python:3.12-slim\n"
+
+
+@pytest.mark.asyncio
 async def test_list_open_issues_excludes_pull_requests_and_truncates_body():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/repos/example/repo/issues"
