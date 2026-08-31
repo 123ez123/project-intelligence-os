@@ -1,0 +1,152 @@
+from dataclasses import dataclass
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.enums import ContentDraftStatus, ContentQualityStatus, JobStatus, JobType
+from app.db.models import ContentDraft, PersonaProfile, Project, ResearchReport, SystemJob, TestRun
+
+
+@dataclass(frozen=True)
+class ContentProjectOption:
+    project: Project
+    test_run: TestRun
+
+
+@dataclass(frozen=True)
+class ContentQueueItem:
+    job: SystemJob
+    project_title: str
+    evidence_saved: bool
+
+
+@dataclass(frozen=True)
+class ContentDraftItem:
+    draft: ContentDraft
+    project_title: str
+
+
+@dataclass(frozen=True)
+class ContentWorkspaceSnapshot:
+    initialized: bool
+    projects: list[ContentProjectOption]
+    queue: list[ContentQueueItem]
+    drafts: list[ContentDraftItem]
+
+
+async def load_content_workspace(
+    session: AsyncSession, *, owner_id: str
+) -> ContentWorkspaceSnapshot:
+    initialized = await session.scalar(
+        select(PersonaProfile.id).where(PersonaProfile.owner_id == owner_id)
+    )
+    projects = list(
+        await session.scalars(
+            select(Project).where(Project.owner_id == owner_id).order_by(Project.updated_at.desc()).limit(100)
+        )
+    )
+    options: list[ContentProjectOption] = []
+    project_by_id = {item.id: item for item in projects}
+    for project in projects:
+        report_id = await session.scalar(
+            select(ResearchReport.id)
+            .where(ResearchReport.project_id == project.id)
+            .order_by(ResearchReport.created_at.desc())
+            .limit(1)
+        )
+        test_run = await session.scalar(
+            select(TestRun)
+            .where(TestRun.project_id == project.id, TestRun.status == JobStatus.SUCCEEDED)
+            .order_by(TestRun.completed_at.desc(), TestRun.created_at.desc())
+            .limit(1)
+        )
+        if report_id is not None and test_run is not None and initialized is not None:
+            options.append(ContentProjectOption(project=project, test_run=test_run))
+
+    jobs = list(
+        await session.scalars(
+            select(SystemJob)
+            .where(
+                SystemJob.owner_id == owner_id,
+                SystemJob.job_type == JobType.CONTENT,
+                SystemJob.status.in_([
+                    JobStatus.QUEUED,
+                    JobStatus.RUNNING,
+                    JobStatus.WAITING_APPROVAL,
+                    JobStatus.FAILED,
+                ]),
+            )
+            .order_by(SystemJob.created_at.desc())
+            .limit(50)
+        )
+    )
+    draft_job_ids = (
+        set(
+            await session.scalars(
+                select(ContentDraft.job_id).where(
+                    ContentDraft.job_id.in_([item.id for item in jobs])
+                )
+            )
+        )
+        if jobs
+        else set()
+    )
+    queue = [
+        ContentQueueItem(
+            job=job,
+            project_title=project_by_id.get(str(job.payload.get("project_id"))).title
+            if project_by_id.get(str(job.payload.get("project_id")))
+            else "项目已不存在",
+            evidence_saved=job.id in draft_job_ids,
+        )
+        for job in jobs
+        if job.payload.get("kind") == "CONTENT_DRAFT"
+    ]
+    draft_rows = list(
+        await session.execute(
+            select(ContentDraft, Project.title)
+            .join(Project, Project.id == ContentDraft.project_id)
+            .where(ContentDraft.owner_id == owner_id)
+            .order_by(ContentDraft.updated_at.desc())
+            .limit(100)
+        )
+    )
+    return ContentWorkspaceSnapshot(
+        initialized=initialized is not None,
+        projects=options,
+        queue=queue,
+        drafts=[ContentDraftItem(draft=row[0], project_title=row[1]) for row in draft_rows],
+    )
+
+
+async def load_owned_draft(
+    session: AsyncSession, *, owner_id: str, draft_id: str
+) -> ContentDraftItem | None:
+    row = (
+        await session.execute(
+            select(ContentDraft, Project.title)
+            .join(Project, Project.id == ContentDraft.project_id)
+            .where(ContentDraft.id == draft_id, ContentDraft.owner_id == owner_id)
+        )
+    ).first()
+    return ContentDraftItem(draft=row[0], project_title=row[1]) if row else None
+
+
+async def mark_draft_ready(
+    session: AsyncSession, *, owner_id: str, draft_id: str
+) -> ContentDraft:
+    draft = await session.scalar(
+        select(ContentDraft)
+        .where(ContentDraft.id == draft_id, ContentDraft.owner_id == owner_id)
+        .with_for_update()
+    )
+    if draft is None:
+        raise ValueError("Content draft does not exist")
+    if draft.quality_status != ContentQualityStatus.PASSED:
+        raise ValueError("质量门未通过的草稿不能标记为 Ready")
+    if draft.status == ContentDraftStatus.PUBLISHED:
+        raise ValueError("Published content cannot return to the review inbox")
+    draft.status = ContentDraftStatus.READY
+    await session.commit()
+    await session.refresh(draft)
+    return draft

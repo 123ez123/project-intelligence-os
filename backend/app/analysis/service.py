@@ -113,7 +113,7 @@ def _usage_record(
         model=usage.model,
         input_tokens=usage.input_tokens,
         output_tokens=usage.output_tokens,
-        request_count=1,
+        request_count=usage.request_count,
         estimated_cost_cny=usage.estimated_cost_cny,
         actual_cost_cny=usage.actual_cost_cny,
         reference_type=reference_type,

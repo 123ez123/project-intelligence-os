@@ -16,6 +16,9 @@ def create_llm_provider(settings: Settings, *, task: str) -> LLMProvider:
     elif task == "research":
         provider_name = settings.llm_reasoning_provider
         model = settings.llm_reasoning_model
+    elif task == "writing":
+        provider_name = settings.llm_writing_provider
+        model = settings.llm_writing_model
     else:
         raise ProviderConfigurationError(f"Unknown LLM task: {task}")
 

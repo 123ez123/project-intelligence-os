@@ -68,6 +68,7 @@ export type DashboardData = {
   data_state: 'ready' | 'empty';
   discovered_today: number;
   waiting_approval: number;
+  pending_content_review: number;
   completed_today: number;
   daily_cost_cny: string;
   daily_budget_cny: string;
@@ -217,6 +218,64 @@ export type PersonaData = {
   suggestions: PersonaSuggestion[];
 };
 
+export type ContentDraftItem = {
+  id: string;
+  project_id: string;
+  project_title: string;
+  channel: 'X' | 'XIAOHONGSHU';
+  status: 'DRAFT' | 'READY' | 'PUBLISHED';
+  title: string;
+  revision_count: number;
+  quality_status: 'PASSED' | 'FAILED';
+  persona_version: number;
+  test_level: 'L1' | 'L2' | 'L3';
+  test_confidence: 'A' | 'B' | 'C' | 'D';
+  updated_at: string;
+};
+
+export type ContentData = {
+  data_state: 'ready' | 'empty';
+  persona_initialized: boolean;
+  available_projects: Array<{
+    id: string;
+    title: string;
+    test_level: 'L1' | 'L2' | 'L3';
+    test_confidence: 'A' | 'B' | 'C' | 'D';
+  }>;
+  queue: Array<{
+    job_id: string;
+    project_id: string;
+    project_title: string;
+    channel: 'X' | 'XIAOHONGSHU';
+    status: 'QUEUED' | 'RUNNING' | 'WAITING_APPROVAL' | 'FAILED';
+    error_code: string | null;
+    error_message: string | null;
+    estimated_cost_cny: string;
+    actual_cost_cny: string | null;
+    evidence_saved: boolean;
+    created_at: string;
+  }>;
+  drafts: ContentDraftItem[];
+};
+
+export type ContentDraftDetail = ContentDraftItem & {
+  body: string;
+  quality_report: {
+    passed?: boolean;
+    issues?: Array<{ issue_type?: string; detail?: string; evidence_key?: string | null }>;
+    revision_instructions?: string[];
+    [key: string]: unknown;
+  };
+  original_title: string;
+  original_body: string;
+  evidence_snapshot: Record<string, unknown>;
+  input_snapshot: Record<string, unknown>;
+  generation_prompt_version: string;
+  quality_prompt_version: string;
+  provider: string;
+  model: string | null;
+};
+
 export type DataResult<T> = {
   state: 'ready' | 'empty' | 'unconfigured' | 'error';
   data: T | null;
@@ -270,4 +329,10 @@ export async function loadTestLab(): Promise<DataResult<TestLabData>> {
 
 export function loadPersona(): Promise<DataResult<PersonaData>> {
   return load<PersonaData>('/api/v1/persona');
+}
+
+export async function loadContent(): Promise<DataResult<ContentData>> {
+  const result = await load<ContentData>('/api/v1/content');
+  if (result.data?.data_state === 'empty') return { ...result, state: 'empty' };
+  return result;
 }

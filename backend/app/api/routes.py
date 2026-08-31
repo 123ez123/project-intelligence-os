@@ -33,6 +33,13 @@ from app.api.schemas import (
     L1QueueResponse,
     L2QueueResponse,
     ClaimVerificationRead,
+    ContentDraftCreate,
+    ContentDraftDetailResponse,
+    ContentDraftSummaryRead,
+    ContentProjectOptionRead,
+    ContentQueueItemRead,
+    ContentQueueResponse,
+    ContentWorkspaceResponse,
     SecurityFindingRead,
     TestArtifactRead,
     TestEvidenceRead,
@@ -56,6 +63,8 @@ from app.core.enums import PersonaSuggestionStatus, ProjectStatus
 from app.db.models import Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
+from app.content.queries import load_content_workspace, load_owned_draft, mark_draft_ready
+from app.content.service import queue_content_draft
 from app.persona.service import (
     add_example,
     create_suggestion,
@@ -92,6 +101,24 @@ def _persona_response(workspace) -> PersonaWorkspaceResponse:
         content_rules=[ContentRuleRead.model_validate(item) for item in workspace.content_rules],
         examples=[PersonaExampleRead.model_validate(item) for item in workspace.examples],
         suggestions=[PersonaSuggestionRead.model_validate(item) for item in workspace.suggestions],
+    )
+
+
+def _content_draft_read(item) -> ContentDraftSummaryRead:
+    draft = item.draft
+    return ContentDraftSummaryRead(
+        id=draft.id,
+        project_id=draft.project_id,
+        project_title=item.project_title,
+        channel=draft.channel,
+        status=draft.status,
+        title=draft.title,
+        revision_count=draft.revision_count,
+        quality_status=draft.quality_status,
+        persona_version=draft.persona_version,
+        test_level=draft.test_level,
+        test_confidence=draft.test_confidence,
+        updated_at=draft.updated_at,
     )
 
 
@@ -208,6 +235,7 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
             data_state="empty",
             discovered_today=0,
             waiting_approval=0,
+            pending_content_review=0,
             completed_today=0,
             daily_cost_cny=Decimal("0"),
             daily_budget_cny=Decimal(str(settings.daily_ai_budget_cny)),
@@ -234,6 +262,7 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
         data_state="ready" if views else "empty",
         discovered_today=counts["discovered_today"],
         waiting_approval=counts["waiting_approval"],
+        pending_content_review=counts["pending_content_review"],
         completed_today=counts["completed_today"],
         daily_cost_cny=counts["daily_cost_cny"],
         daily_budget_cny=counts["daily_budget_cny"],
@@ -666,3 +695,131 @@ async def decide_persona_suggestion(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return PersonaSuggestionRead.model_validate(suggestion)
+
+
+@router.get("/api/v1/content", response_model=ContentWorkspaceResponse, tags=["content"])
+async def get_content_workspace(
+    session: AsyncSession = Depends(get_session),
+) -> ContentWorkspaceResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    snapshot = await load_content_workspace(session, owner_id=owner.id)
+    return ContentWorkspaceResponse(
+        data_state="ready" if snapshot.queue or snapshot.drafts else "empty",
+        persona_initialized=snapshot.initialized,
+        available_projects=[
+            ContentProjectOptionRead(
+                id=item.project.id,
+                title=item.project.title,
+                test_level=item.test_run.test_level,
+                test_confidence=item.test_run.confidence,
+            )
+            for item in snapshot.projects
+        ],
+        queue=[
+            ContentQueueItemRead(
+                job_id=item.job.id,
+                project_id=str(item.job.payload.get("project_id")),
+                project_title=item.project_title,
+                channel=item.job.payload.get("channel"),
+                status=item.job.status,
+                error_code=item.job.error_code,
+                error_message=item.job.error_message,
+                estimated_cost_cny=item.job.estimated_cost_cny,
+                actual_cost_cny=item.job.actual_cost_cny,
+                evidence_saved=item.evidence_saved,
+                created_at=item.job.created_at,
+            )
+            for item in snapshot.queue
+        ],
+        drafts=[_content_draft_read(item) for item in snapshot.drafts],
+    )
+
+
+@router.post(
+    "/api/v1/projects/{project_id}/content-drafts",
+    response_model=ContentQueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["content"],
+)
+async def submit_content_draft(
+    project_id: str,
+    payload: ContentDraftCreate,
+    session: AsyncSession = Depends(get_session),
+) -> ContentQueueResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+    try:
+        creation = await queue_content_draft(
+            session,
+            owner_id=owner.id,
+            project_id=project_id,
+            channel=payload.channel,
+            requested_by="WEB",
+            settings=settings,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return ContentQueueResponse(created=creation.created, job=JobRead.model_validate(creation.job))
+
+
+@router.get(
+    "/api/v1/content/drafts/{draft_id}",
+    response_model=ContentDraftDetailResponse,
+    tags=["content"],
+)
+async def get_content_draft(
+    draft_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> ContentDraftDetailResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    item = (
+        await load_owned_draft(session, owner_id=owner.id, draft_id=draft_id)
+        if owner is not None
+        else None
+    )
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    base = _content_draft_read(item)
+    draft = item.draft
+    return ContentDraftDetailResponse(
+        **base.model_dump(),
+        body=draft.body,
+        quality_report=draft.quality_report,
+        original_title=draft.original_title,
+        original_body=draft.original_body,
+        evidence_snapshot=draft.evidence_snapshot,
+        input_snapshot=draft.input_snapshot,
+        generation_prompt_version=draft.generation_prompt_version,
+        quality_prompt_version=draft.quality_prompt_version,
+        provider=draft.provider,
+        model=draft.model,
+    )
+
+
+@router.patch(
+    "/api/v1/content/drafts/{draft_id}/ready",
+    response_model=ContentDraftSummaryRead,
+    tags=["content"],
+)
+async def set_content_draft_ready(
+    draft_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> ContentDraftSummaryRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    try:
+        await mark_draft_ready(session, owner_id=owner.id, draft_id=draft_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    item = await load_owned_draft(session, owner_id=owner.id, draft_id=draft_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    return _content_draft_read(item)

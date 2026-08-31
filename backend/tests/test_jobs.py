@@ -114,3 +114,17 @@ async def test_waiting_approval_is_not_recovered_as_runnable(session):
     assert (requeued, failed) == (0, 0)
     assert created.job.status == JobStatus.WAITING_APPROVAL
 
+
+@pytest.mark.asyncio
+async def test_job_can_only_be_claimed_once(session):
+    created = await create_job(
+        session,
+        job_type=JobType.CONTENT,
+        request_id="request-single-claim",
+        dedupe_key="content:single-claim",
+    )
+
+    await mark_running(session, created.job, lease_seconds=60)
+
+    with pytest.raises(InvalidJobTransition, match="already claimed"):
+        await mark_running(session, created.job, lease_seconds=60)

@@ -45,10 +45,13 @@ class Settings(BaseSettings):
     llm_cheap_model: str | None = None
     llm_reasoning_provider: str | None = None
     llm_reasoning_model: str | None = None
+    llm_writing_provider: str | None = None
+    llm_writing_model: str | None = None
     llm_request_timeout_seconds: int = Field(default=60, ge=5, le=300)
     llm_max_retries: int = Field(default=1, ge=0, le=3)
     screening_request_reserve_cny: float = Field(default=0.25, ge=0)
     research_request_reserve_cny: float = Field(default=1.50, ge=0)
+    content_request_reserve_cny: float = Field(default=2.50, gt=0)
 
     openai_api_key: str | None = None
     openai_api_base_url: str = "https://api.openai.com/v1"

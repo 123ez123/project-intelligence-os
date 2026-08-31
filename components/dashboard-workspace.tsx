@@ -21,9 +21,10 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
   const budget = Number(data?.daily_budget_cny ?? 10);
   const cost = Number(data?.daily_cost_cny ?? 0);
   const budgetPercent = budget > 0 ? Math.min(100, Math.round((cost / budget) * 100)) : 0;
+  const pendingActions = (data?.waiting_approval ?? 0) + (data?.pending_content_review ?? 0);
   const summaryItems: Array<{ label: string; value: string | number; icon: LucideIcon }> = [
     { label: '今日发现', value: data?.discovered_today ?? 0, icon: DatabaseZap },
-    { label: '待处理', value: data?.waiting_approval ?? 0, icon: CircleAlert },
+    { label: '待处理', value: pendingActions, icon: CircleAlert },
     { label: '今日完成', value: data?.completed_today ?? 0, icon: CheckCircle2 },
     { label: 'AI 成本', value: `¥${cost.toFixed(2)}`, icon: CircleDollarSign },
   ];
@@ -117,13 +118,15 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
                   <h2 className="text-sm font-semibold">需要你处理</h2>
                   <p className="mt-1 text-xs text-muted-foreground">只显示会阻塞流程的事项</p>
                 </div>
-                <Badge variant="outline" className={data.waiting_approval ? 'border-violet-400/20 bg-violet-400/8 text-violet-300' : 'border-white/10 text-muted-foreground'}>
-                  {data.waiting_approval}
+                <Badge variant="outline" className={pendingActions ? 'border-violet-400/20 bg-violet-400/8 text-violet-300' : 'border-white/10 text-muted-foreground'}>
+                  {pendingActions}
                 </Badge>
               </div>
-              <p className="mt-4 text-sm text-slate-200">
-                {data.waiting_approval ? '有任务因预算或风险等待批准。' : '当前没有需要人工处理的阻塞项。'}
-              </p>
+              <div className="mt-4 space-y-2 text-sm text-slate-200">
+                {data.pending_content_review ? <Link href="/content" className="flex items-center justify-between hover:text-primary"><span>待审核内容</span><span className="font-mono">{data.pending_content_review}</span></Link> : null}
+                {data.waiting_approval ? <p className="flex items-center justify-between"><span>等待预算或风险批准</span><span className="font-mono">{data.waiting_approval}</span></p> : null}
+                {!pendingActions ? <p>当前没有需要你处理的事项。</p> : null}
+              </div>
             </section>
 
             <section className="rounded-lg border border-border bg-card p-4">

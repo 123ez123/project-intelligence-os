@@ -93,13 +93,17 @@ class OpenAIResponsesProvider:
             "store": False,
         }
 
+        headers = dict(self._headers)
+        if request.client_request_id:
+            headers["X-Client-Request-Id"] = request.client_request_id
+
         response: httpx.Response | None = None
         for attempt in range(request.max_retries + 1):
             try:
                 response = await self._client.post(
                     "/responses",
                     json=payload,
-                    headers=self._headers,
+                    headers=headers,
                     timeout=httpx.Timeout(request.timeout_seconds),
                 )
             except httpx.TransportError as exc:

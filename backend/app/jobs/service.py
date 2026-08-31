@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -86,14 +86,22 @@ async def mark_running(
     lease_seconds: int,
     now: datetime | None = None,
 ) -> SystemJob:
-    if job.status != JobStatus.QUEUED:
-        raise InvalidJobTransition(f"{job.status} cannot transition to RUNNING")
-
     current = now or utc_now()
-    job.status = JobStatus.RUNNING
-    job.started_at = current
-    job.heartbeat_at = current
-    job.lease_expires_at = current + timedelta(seconds=lease_seconds)
+    # 用条件 UPDATE 原子领取任务。两个 Worker 即使拿到同一条旧对象，也只有一个能成功。
+    claimed = await session.execute(
+        update(SystemJob)
+        .where(SystemJob.id == job.id, SystemJob.status == JobStatus.QUEUED)
+        .values(
+            status=JobStatus.RUNNING,
+            started_at=current,
+            heartbeat_at=current,
+            lease_expires_at=current + timedelta(seconds=lease_seconds),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    if claimed.rowcount != 1:
+        await session.rollback()
+        raise InvalidJobTransition("job was already claimed by another worker")
     await session.commit()
     await session.refresh(job)
     return job
@@ -106,12 +114,13 @@ async def mark_waiting_approval(
     error_code: str,
     message: str,
 ) -> SystemJob:
-    if job.status != JobStatus.QUEUED:
+    if job.status not in {JobStatus.QUEUED, JobStatus.RUNNING}:
         raise InvalidJobTransition(f"{job.status} cannot transition to WAITING_APPROVAL")
 
     job.status = JobStatus.WAITING_APPROVAL
     job.error_code = error_code
     job.error_message = message
+    job.lease_expires_at = None
     await session.commit()
     await session.refresh(job)
     return job

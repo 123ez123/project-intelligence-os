@@ -6,9 +6,10 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.budget.service import get_daily_committed_cost
-from app.core.enums import JobStatus, ProjectStatus
+from app.core.enums import ContentDraftStatus, JobStatus, ProjectStatus
 from app.db.models import (
     DiscoveryCandidate,
+    ContentDraft,
     Project,
     ProjectMetricSnapshot,
     ProjectScreening,
@@ -156,6 +157,15 @@ async def dashboard_counts(
         )
         or 0
     )
+    pending_content_review = int(
+        await session.scalar(
+            select(func.count(ContentDraft.id)).where(
+                ContentDraft.owner_id == owner_id,
+                ContentDraft.status == ContentDraftStatus.DRAFT,
+            )
+        )
+        or 0
+    )
     completed_today = int(
         await session.scalar(
             select(func.count(SystemJob.id)).where(
@@ -177,6 +187,7 @@ async def dashboard_counts(
     return {
         "discovered_today": discovered_today,
         "waiting_approval": waiting_approval,
+        "pending_content_review": pending_content_review,
         "completed_today": completed_today,
         "daily_cost_cny": daily_cost,
         "daily_budget_cny": daily_budget_cny,

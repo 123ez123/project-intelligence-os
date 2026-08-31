@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 6 已增加 Persona 三层记忆、Voice、Content Rules、Example Library 和 Suggestion 审批合同；Phase 5 真实 Docker L2 验收仍因当前主机无运行时待执行。
+- Phase 7 已增加证据约束的 X / 小红书草稿、独立 AI Taste / Fact Gate 和 Review Inbox；真实 LLM 内容生成尚未执行，Phase 5 真实 Docker L2 验收仍因当前主机无运行时待执行。
 
 ## 2. Proposed Architecture
 
@@ -60,6 +60,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 │  │  ├─ prompts/         # 版本化 Prompt + 严格 schema
 │  │  ├─ analysis/        # 初筛、研究与付费 Job 执行器
 │  │  ├─ test_lab/        # L1/L2、安全策略、沙箱合同、证据与 Worker
+│  │  ├─ content/         # 草稿入队、证据快照、质量门、Review Inbox 与 Worker
 │  │  ├─ budget/          # 事前预留、释放与结算
 │  │  └─ main.py
 │  ├─ alembic/                 # PostgreSQL 迁移
@@ -147,6 +148,10 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - 输入必须是 Research + Test + Evidence + Persona + Voice + Rules + 相似优秀样本，不接受“一个 URL 直接写帖子”。
 - 初稿后单独 AI Taste/Fact Gate，最多自动返修一次，禁止无限 self-rewrite。
 - V0.1 只生成 X/小红书草稿到 Review Inbox。
+- Phase 7 Job 在入队时锁定 Research Report、Test Run 和 Persona 版本；确定性 dedupe key 同时包含渠道与当前 Prompt 版本，避免重复付费。
+- 草稿的关键事实必须引用已保存的 `evidence_key`；未知证据键和不符合测试等级的“实测”措辞由业务层确定性拦截，不只依靠 LLM。
+- L1/C 只能表述为静态核验。只有 L2/A-B 且保存的官方测试结果为 `PASSED` 时，才允许第一人称运行测试措辞。
+- 质量门通过后只能人工标记 `READY`；当前没有发布端点或发布 Provider，不会自动进入 `PUBLISHED`。
 
 ### Telegram
 
@@ -229,11 +234,17 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | `persona_examples` | 五类真实内容样本 | owner + type + created 索引 |
 | `persona_suggestions` | 带证据的长期规则候选与审批状态 | owner + status + created 索引 |
 
+### Phase 7 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `content_drafts` | X / 小红书原稿、一次返修结果、质量/证据/输入快照与 Review 状态 | job_id 唯一；owner + status + updated 和 project + channel 索引 |
+
 ### 后续按 Phase 建表
 
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
-- Phase 8：`persona_learning_events` 与 Content Version/Diff；Phase 6 的 profile/preferences/examples/suggestions 已建。
-- Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
+- Phase 8：`content_versions`、`persona_learning_events` 和用户编辑 Diff；Phase 6 的 profile/preferences/examples/suggestions 已建。
+- Phase 9：`generated_assets` 和 RunningHub ImageProvider 异步状态。`published_content` 只能在未来实现明确的人工发布流程时再建，V0.1 不做自动发布。
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
@@ -255,6 +266,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `POST /api/v1/test-lab/{l1_run_id}/l2-verification`：只在三道闸门通过后创建幂等 L2 Job。
 - `test-lab-queue-l2 / test-lab-process-l2`：Phase 5 受控 L2 入队和单次 Worker 入口。
 - `GET /api/v1/persona`、初始化、Example 和 Suggestion 决策端点：Phase 6 个人编辑系统合同。
+- `GET /api/v1/content`、草稿入队/详情/标记 Ready 端点：Phase 7 真实 Review Inbox 合同。
+- `content-queue-draft / content-process-drafts`：Phase 7 幂等入队和经预算闸门的单次 Worker 入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -343,3 +356,12 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. 长期建议至少需要两条独立证据；接受前不改稳定规则，接受后在同一事务更新并增加 Persona 版本。
 4. Example Library 保存真实样本类型和主题，为 Phase 7 的相似样本召回提供输入；当前没有用户样本时显示真实空状态。
 5. 自动 Diff、Learning Event 和从行为生成 Suggestion 属于 Phase 8，本阶段没有提前声称系统已经学会用户风格。
+
+## 16. Phase 7 Implemented Boundary
+
+1. 草稿仅从已保存的 Research / Test / Evidence、已接受 Persona / Voice / Rules 和真实正向样本生成；必需输入不完整时拒绝入队。
+2. 严格 Schema、证据键校验和测试措辞校验共同维护事实边界；L1/C 不得写成实测。
+3. AI Taste / Fact Gate 与写作步骤分离；失败后最多返修一次，二次检查仍失败就留给人工处理。
+4. 所有草稿只进 Review Inbox。当前只支持质量门通过后人工标记 `READY`，没有自动发布。
+5. 已通过 82 项后端自动测试，但 Content 测试使用受控 Fake Provider。未配置用户授权的真实 LLM Key，不宣称真实内容生成已验收。
+6. Content Version / Diff、用户修改的 Learning Event / Suggestion 属于 Phase 8；RunningHub 生图和素材管理属于 Phase 9。

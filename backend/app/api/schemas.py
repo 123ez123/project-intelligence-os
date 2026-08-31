@@ -6,6 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.enums import (
     ClaimVerificationStatus,
+    ContentChannel,
+    ContentDraftStatus,
+    ContentQualityStatus,
     EvidenceType,
     FindingSeverity,
     JobStatus,
@@ -147,6 +150,7 @@ class DashboardResponse(BaseModel):
     data_state: Literal["ready", "empty"]
     discovered_today: int
     waiting_approval: int
+    pending_content_review: int
     completed_today: int
     daily_cost_cny: Decimal
     daily_budget_cny: Decimal
@@ -353,3 +357,69 @@ class PersonaSuggestionCreate(BaseModel):
 class PersonaSuggestionResolve(BaseModel):
     decision: Literal["ACCEPTED", "REJECTED"]
     edited_value: dict[str, Any] | None = None
+
+
+class ContentDraftCreate(BaseModel):
+    channel: ContentChannel
+
+
+class ContentProjectOptionRead(BaseModel):
+    id: str
+    title: str
+    test_level: TestLevel
+    test_confidence: TestConfidence
+
+
+class ContentQueueItemRead(BaseModel):
+    job_id: str
+    project_id: str
+    project_title: str
+    channel: ContentChannel
+    status: JobStatus
+    error_code: str | None
+    error_message: str | None
+    estimated_cost_cny: Decimal
+    actual_cost_cny: Decimal | None
+    evidence_saved: bool
+    created_at: datetime
+
+
+class ContentDraftSummaryRead(BaseModel):
+    id: str
+    project_id: str
+    project_title: str
+    channel: ContentChannel
+    status: ContentDraftStatus
+    title: str
+    revision_count: int
+    quality_status: ContentQualityStatus
+    persona_version: int
+    test_level: TestLevel
+    test_confidence: TestConfidence
+    updated_at: datetime
+
+
+class ContentDraftDetailResponse(ContentDraftSummaryRead):
+    body: str
+    quality_report: dict[str, Any]
+    original_title: str
+    original_body: str
+    evidence_snapshot: dict[str, Any]
+    input_snapshot: dict[str, Any]
+    generation_prompt_version: str
+    quality_prompt_version: str
+    provider: str
+    model: str | None
+
+
+class ContentWorkspaceResponse(BaseModel):
+    data_state: Literal["ready", "empty"]
+    persona_initialized: bool
+    available_projects: list[ContentProjectOptionRead]
+    queue: list[ContentQueueItemRead]
+    drafts: list[ContentDraftSummaryRead]
+
+
+class ContentQueueResponse(BaseModel):
+    created: bool
+    job: JobRead

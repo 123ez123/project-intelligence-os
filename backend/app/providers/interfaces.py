@@ -11,6 +11,7 @@ class ProviderUsageResult:
     output_tokens: int | None = None
     estimated_cost_cny: Decimal = Decimal("0")
     actual_cost_cny: Decimal | None = None
+    request_count: int = 1
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,8 @@ class LLMRequest:
     max_output_tokens: int
     timeout_seconds: int
     max_retries: int
+    # 供应商侧请求追踪键；用于对账和支持排查，不宣称具有去重计费语义。
+    client_request_id: str | None = None
 
 
 @dataclass(frozen=True)

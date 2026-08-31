@@ -22,6 +22,9 @@ from app.core.enums import (
     BudgetEventType,
     CandidateStatus,
     ClaimVerificationStatus,
+    ContentChannel,
+    ContentDraftStatus,
+    ContentQualityStatus,
     EvidenceType,
     JobStatus,
     JobType,
@@ -631,3 +634,58 @@ class PersonaSuggestion(IdMixin, TimestampMixin, Base):
     )
     resolved_value: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ContentDraft(IdMixin, TimestampMixin, Base):
+    __tablename__ = "content_drafts"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_content_drafts_job"),
+        Index("idx_content_drafts_owner_status_updated", "owner_id", "status", "updated_at"),
+        Index("idx_content_drafts_project_channel", "project_id", "channel"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("system_jobs.id", ondelete="CASCADE"), nullable=False
+    )
+    research_report_id: Mapped[str] = mapped_column(
+        ForeignKey("research_reports.id", ondelete="RESTRICT"), nullable=False
+    )
+    test_run_id: Mapped[str] = mapped_column(
+        ForeignKey("test_runs.id", ondelete="RESTRICT"), nullable=False
+    )
+    channel: Mapped[ContentChannel] = mapped_column(
+        enum_column(ContentChannel, "content_channel"), nullable=False
+    )
+    status: Mapped[ContentDraftStatus] = mapped_column(
+        enum_column(ContentDraftStatus, "content_draft_status"),
+        default=ContentDraftStatus.DRAFT,
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    original_title: Mapped[str] = mapped_column(String(500), nullable=False)
+    original_body: Mapped[str] = mapped_column(Text, nullable=False)
+    revision_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    quality_status: Mapped[ContentQualityStatus] = mapped_column(
+        enum_column(ContentQualityStatus, "content_quality_status"), nullable=False
+    )
+    quality_report: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    evidence_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    input_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    persona_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    test_level: Mapped[TestLevel] = mapped_column(
+        enum_column(TestLevel, "content_test_level"), nullable=False
+    )
+    test_confidence: Mapped[TestConfidence] = mapped_column(
+        enum_column(TestConfidence, "content_test_confidence"), nullable=False
+    )
+    generation_prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    quality_prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(200))

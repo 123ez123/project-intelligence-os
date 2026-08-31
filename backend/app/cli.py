@@ -9,7 +9,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.enums import JobStatus, JobType
+from app.core.enums import ContentChannel, JobStatus, JobType
 from app.db.models import Project, User
 from app.db.session import SessionFactory
 from app.analysis.runner import execute_paid_analysis_job
@@ -27,6 +27,8 @@ from app.test_lab.worker import process_l1_jobs
 from app.test_lab.l2_service import queue_l2_verification
 from app.test_lab.l2_worker import process_l2_jobs
 from app.test_lab.sandbox import DockerSandboxRunner, L2GateRejected
+from app.content.service import queue_content_draft
+from app.content.worker import process_content_jobs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -75,6 +77,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process queued L2 sandbox runtime tests",
     )
     l2_process.add_argument("--limit", type=int, default=3)
+    content_queue = commands.add_parser(
+        "content-queue-draft",
+        help="Queue an evidence-bound X or Xiaohongshu review draft",
+    )
+    content_queue.add_argument("--project-id", required=True)
+    content_queue.add_argument("--channel", required=True, choices=["X", "XIAOHONGSHU"])
+    content_process = commands.add_parser(
+        "content-process-drafts",
+        help="Process queued content drafts through generation and quality gates",
+    )
+    content_process.add_argument("--limit", type=int, default=5)
     return parser
 
 
@@ -477,6 +490,48 @@ async def process_l2(limit: int) -> int:
     return 0 if summary.failed == 0 else 1
 
 
+async def queue_content(project_id: str, channel: str) -> int:
+    settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with SessionFactory() as session:
+        creation = await queue_content_draft(
+            session,
+            owner_id=owner.id,
+            project_id=project_id,
+            channel=ContentChannel(channel),
+            requested_by="CLI",
+            settings=settings,
+        )
+    print(json.dumps({
+        "created": creation.created,
+        "job_id": creation.job.id,
+        "status": creation.job.status.value,
+        "channel": channel,
+    }, ensure_ascii=False))
+    return 0
+
+
+async def process_content(limit: int) -> int:
+    if not 1 <= limit <= 20:
+        raise ValueError("--limit must be between 1 and 20")
+    settings = get_settings()
+    provider = create_llm_provider(settings, task="writing")
+    try:
+        async with SessionFactory() as session:
+            summary = await process_content_jobs(
+                session,
+                settings=settings,
+                provider=provider,
+                limit=limit,
+            )
+    finally:
+        close = getattr(provider, "close", None)
+        if close is not None:
+            await close()
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -501,6 +556,10 @@ async def async_main() -> int:
         return await queue_l2(args.l1_test_run_id)
     if args.command == "test-lab-process-l2":
         return await process_l2(args.limit)
+    if args.command == "content-queue-draft":
+        return await queue_content(args.project_id, args.channel)
+    if args.command == "content-process-drafts":
+        return await process_content(args.limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 

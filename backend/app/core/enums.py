@@ -176,3 +176,19 @@ class PersonaSuggestionStatus(StrEnum):
     PENDING = "PENDING"
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
+
+
+class ContentChannel(StrEnum):
+    X = "X"
+    XIAOHONGSHU = "XIAOHONGSHU"
+
+
+class ContentDraftStatus(StrEnum):
+    DRAFT = "DRAFT"
+    READY = "READY"
+    PUBLISHED = "PUBLISHED"
+
+
+class ContentQualityStatus(StrEnum):
+    PASSED = "PASSED"
+    FAILED = "FAILED"
