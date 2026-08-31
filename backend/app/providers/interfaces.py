@@ -16,7 +16,11 @@ class ProviderUsageResult:
 @dataclass(frozen=True)
 class LLMRequest:
     prompt_version: str
+    instructions: str
     input_data: dict[str, Any]
+    output_schema_name: str
+    output_schema: dict[str, Any]
+    max_output_tokens: int
     timeout_seconds: int
     max_retries: int
 
@@ -70,4 +74,3 @@ class ImageProvider(Protocol):
     def estimate_cost(self, request: ImageSubmitRequest) -> Decimal: ...
 
     def normalize_error(self, error: Exception) -> str: ...
-

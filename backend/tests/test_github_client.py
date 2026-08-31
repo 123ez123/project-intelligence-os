@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import base64
 
 import httpx
 import pytest
@@ -143,3 +144,81 @@ async def test_rate_limit_is_not_retried_aggressively():
 
     assert request_count == 1
     assert caught.value.retry_after_seconds == 120
+
+
+@pytest.mark.asyncio
+async def test_get_readme_decodes_base64_and_keeps_official_url():
+    encoded = base64.b64encode("安装：uv run app".encode()).decode()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/repos/example/repo/readme"
+        return httpx.Response(
+            200,
+            json={
+                "encoding": "base64",
+                "content": encoded,
+                "html_url": "https://github.com/example/repo#readme",
+            },
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.github.test"
+    ) as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        result = await client.get_readme("example/repo")
+
+    assert result == {
+        "url": "https://github.com/example/repo#readme",
+        "content": "安装：uv run app",
+    }
+
+
+@pytest.mark.asyncio
+async def test_list_open_issues_excludes_pull_requests_and_truncates_body():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/repos/example/repo/issues"
+        assert request.url.params["state"] == "open"
+        return httpx.Response(
+            200,
+            json=[
+                {
+                    "number": 1,
+                    "title": "Real issue",
+                    "html_url": "https://github.com/example/repo/issues/1",
+                    "body": "x" * 5000,
+                    "comments": 2,
+                },
+                {
+                    "number": 2,
+                    "title": "Pull request",
+                    "html_url": "https://github.com/example/repo/pull/2",
+                    "body": "not external issue evidence",
+                    "comments": 0,
+                    "pull_request": {"url": "https://api.github.test/pulls/2"},
+                },
+            ],
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.github.test"
+    ) as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        result = await client.list_open_issues("example/repo", max_items=5)
+
+    assert len(result) == 1
+    assert result[0]["number"] == 1
+    assert len(result[0]["body"]) == 3000

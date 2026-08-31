@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 1 已完成：已建立可执行的 GitHub 发现基础闭环。当前 Web 界面仍是标明清楚的演示数据，真实数据接入界面属于 Phase 2。
+> Phase 2 已完成：GitHub 真实发现、AI 初筛、证据约束研究、成本闸门与真实 Dashboard / Projects 已建立。
 
 ## 开始前必读
 
@@ -14,15 +14,18 @@
 
 ## 当前可用内容
 
-- 高信息密度深色 Dashboard Shell。
+- 简洁深色 Dashboard，只聚焦今日值得看、待处理、已完成和成本。
 - Dashboard / Projects / Test Lab / Content / Persona / Settings 信息架构。
 - FastAPI 应用骨架、健康与就绪检查。
 - PostgreSQL/Supabase 兼容数据模型起点与 Alembic 迁移。
 - 持久 Job 的幂等创建、有限重试和重启恢复逻辑。
 - GitHub 公开仓库搜索、统一 Candidate、确定性去重与指标快照。
 - Fork / Archived / Disabled / 不活跃 / 低信号 / 无关 / Spam 规则过滤及原因保存。
+- 严格 Schema 的 AI 初筛和证据约束研究。
+- OpenAI Responses Provider 适配、有限重试、用量记录和每日 ¥10 预算闸门。
+- 读取真实 FastAPI 数据的 Dashboard / Projects / 详情 Drawer。
 
-还不可用：自动定时调度、HN/Reddit 采集、LLM 研究、Telegram、Docker 实测、Persona 学习、内容生成、RunningHub 生图。
+还不可用：自动定时调度、HN/Reddit 采集、Telegram、Docker 实测、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，界面会如实显示“待初筛”。
 
 ## 环境需求
 
@@ -43,6 +46,8 @@ uv run --project backend alembic -c backend/alembic.ini upgrade head
 
 `.env` 只放本地真实配置，不能提交。GitHub Token 可选；不填也能读公开仓库，但官方限额更低。
 
+AI 初筛/研究的 Provider、模型、Key 和当前模型价格必须显式配置。价格会变化，不在代码中臆测或写死；详见 [`docs/PHASE_2_AI_RESEARCH_WORKSPACE.md`](./docs/PHASE_2_AI_RESEARCH_WORKSPACE.md)。
+
 ## 执行一次 GitHub 发现
 
 先启动 PostgreSQL 并升级数据库，然后执行：
@@ -54,6 +59,17 @@ uv run --project backend python -m app.cli discover-github \
 ```
 
 命令会输出 Job ID、成功/失败状态、发现数、过滤数、新建项目数和去重数。同一用户、日期、查询和数量的重复命令会复用同一 Job，不重复采集。
+
+## 执行 AI 初筛和研究
+
+Provider 配置完成后，对已发现项目执行：
+
+```bash
+uv run --project backend python -m app.cli screen-project --project-id <project_id>
+uv run --project backend python -m app.cli research-project --project-id <project_id>
+```
+
+系统会先预留成本；超过当日 AI 预算时不调用付费 Provider。
 
 ## 启动
 
@@ -96,6 +112,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 1 GitHub Discovery 基础闭环已完成。
-- 下一步：Phase 2 AI Initial Screening、Research Engine 和真实 Dashboard / Projects 数据。
+- 当前：Phase 2 AI Initial Screening、Research Engine 和真实 Dashboard / Projects 已完成。
+- 下一步：Phase 3 Telegram Daily Digest、URL Research 和自然语言遥控起点。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

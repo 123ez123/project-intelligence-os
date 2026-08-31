@@ -21,9 +21,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.enums import (
     BudgetEventType,
     CandidateStatus,
+    EvidenceType,
     JobStatus,
     JobType,
     ProjectStatus,
+    ScreeningDecision,
     SourceType,
 )
 from app.db.base import Base, IdMixin, TimestampMixin, utc_now
@@ -71,6 +73,12 @@ class Project(IdMixin, TimestampMixin, Base):
         back_populates="project", cascade="all, delete-orphan"
     )
     metric_snapshots: Mapped[list["ProjectMetricSnapshot"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    screenings: Mapped[list["ProjectScreening"]] = relationship(
+        back_populates="project", cascade="all, delete-orphan"
+    )
+    research_reports: Mapped[list["ResearchReport"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
     )
 
@@ -185,6 +193,78 @@ class SystemJob(IdMixin, TimestampMixin, Base):
     error_message: Mapped[str | None] = mapped_column(Text)
     estimated_cost_cny: Mapped[Decimal] = mapped_column(Numeric(12, 4), default=Decimal("0"), nullable=False)
     actual_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+
+
+class ProjectScreening(IdMixin, Base):
+    __tablename__ = "project_screenings"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_project_screenings_job"),
+        Index("idx_project_screenings_project_created", "project_id", "created_at"),
+    )
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[str] = mapped_column(ForeignKey("system_jobs.id", ondelete="CASCADE"), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(200))
+    is_relevant: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    categories: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    novelty_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    practicality_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    trend_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    personal_relevance_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_potential_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    test_worthiness_score: Mapped[int] = mapped_column(Integer, nullable=False)
+    decision: Mapped[ScreeningDecision] = mapped_column(
+        enum_column(ScreeningDecision, "screening_decision"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    raw_output: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="screenings")
+
+
+class ResearchReport(IdMixin, Base):
+    __tablename__ = "research_reports"
+    __table_args__ = (
+        UniqueConstraint("job_id", name="uq_research_reports_job"),
+        Index("idx_research_reports_project_created", "project_id", "created_at"),
+    )
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    job_id: Mapped[str] = mapped_column(ForeignKey("system_jobs.id", ondelete="CASCADE"), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    model: Mapped[str | None] = mapped_column(String(200))
+    executive_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    test_recommendation: Mapped[str] = mapped_column(Text, nullable=False)
+    report: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    project: Mapped[Project] = relationship(back_populates="research_reports")
+    evidence: Mapped[list["ResearchEvidence"]] = relationship(
+        back_populates="report_record", cascade="all, delete-orphan"
+    )
+
+
+class ResearchEvidence(IdMixin, Base):
+    __tablename__ = "research_evidence"
+    __table_args__ = (Index("idx_research_evidence_report_type", "report_id", "evidence_type"),)
+
+    report_id: Mapped[str] = mapped_column(
+        ForeignKey("research_reports.id", ondelete="CASCADE"), nullable=False
+    )
+    evidence_type: Mapped[EvidenceType] = mapped_column(
+        enum_column(EvidenceType, "research_evidence_type"), nullable=False
+    )
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    source_key: Mapped[str | None] = mapped_column(String(120))
+    source_title: Mapped[str | None] = mapped_column(String(500))
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    report_record: Mapped[ResearchReport] = relationship(back_populates="evidence")
 
 
 class ProviderUsage(IdMixin, Base):

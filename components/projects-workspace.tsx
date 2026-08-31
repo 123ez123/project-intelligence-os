@@ -1,0 +1,292 @@
+'use client';
+
+import { ArrowUpRight, Bookmark, Check, ChevronRight, CircleAlert, Search } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import type { DataResult, ProjectDetail, ProjectItem, ProjectListResponse } from '@/lib/api';
+
+const filters = [
+  { key: 'all', label: '全部' },
+  { key: 'saved', label: '收藏' },
+  { key: 'researched', label: '已研究' },
+  { key: 'ignored', label: '忽略' },
+] as const;
+
+const statusLabels: Record<string, string> = {
+  NEW: '新发现',
+  WATCHING: '观察中',
+  SAVED: '已收藏',
+  IGNORED: '已忽略',
+  REJECTED: '已拒绝',
+};
+
+const evidenceLabels: Record<string, string> = {
+  OFFICIAL_CLAIM: '官方声明',
+  EXTERNAL_EVIDENCE: '外部证据',
+  SYSTEM_INFERENCE: '系统推断',
+  TEST_EVIDENCE: '实测证据',
+};
+
+const reportFields = [
+  ['what_it_is', '它是什么'],
+  ['problem_solved', '解决什么问题'],
+  ['maturity', '成熟度'],
+  ['install_and_use', '安装与使用'],
+  ['deployment_and_hardware', '部署与硬件'],
+  ['pricing_and_license', '价格与许可'],
+] as const;
+
+function scoreLabel(project: ProjectItem) {
+  return project.screening ? String(project.screening.personal_relevance_score) : '待初筛';
+}
+
+export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListResponse> }) {
+  const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]['key']>('all');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<ProjectItem | null>(null);
+  const [detail, setDetail] = useState<ProjectDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [items, setItems] = useState(result.data?.items ?? []);
+  const [saving, setSaving] = useState(false);
+  const detailRequestId = useRef(0);
+
+  const visibleItems = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return items.filter((project) => {
+      const matchesSearch = !needle
+        || project.title.toLowerCase().includes(needle)
+        || (project.description ?? '').toLowerCase().includes(needle);
+      const matchesFilter = activeFilter === 'all'
+        || (activeFilter === 'saved' && project.favorite)
+        || (activeFilter === 'researched' && project.research)
+        || (activeFilter === 'ignored' && project.status === 'IGNORED');
+      return matchesSearch && matchesFilter;
+    });
+  }, [activeFilter, items, search]);
+
+  async function openProject(project: ProjectItem) {
+    const requestId = ++detailRequestId.current;
+    setSelected(project);
+    setDetail(null);
+    if (!result.apiBaseUrl) return;
+    setDetailLoading(true);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/projects/${project.id}`);
+      if (response.ok && requestId === detailRequestId.current) {
+        setDetail((await response.json()) as ProjectDetail);
+      }
+    } catch {
+      // 详情请求失败时仍保留列表摘要，不用假数据填补。
+    } finally {
+      if (requestId === detailRequestId.current) setDetailLoading(false);
+    }
+  }
+
+  function closeProject() {
+    detailRequestId.current += 1;
+    setSelected(null);
+    setDetail(null);
+    setDetailLoading(false);
+  }
+
+  async function saveProject() {
+    if (!selected || !result.apiBaseUrl || selected.favorite) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/projects/${selected.id}/actions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'SAVE' }),
+      });
+      if (!response.ok) return;
+      const updated = (await response.json()) as ProjectItem;
+      setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setSelected(updated);
+      setDetail((current) => (current ? { ...current, ...updated } : current));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="mb-2 text-xs font-medium text-primary">PROJECTS</p>
+            <h1 className="text-2xl font-semibold tracking-tight">项目</h1>
+            <p className="mt-1 text-sm text-muted-foreground">只看判断真正需要的信息，详情按需展开。</p>
+          </div>
+          <label htmlFor="project-search" className="relative block w-full lg:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <span className="sr-only">搜索项目</span>
+            <Input id="project-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="搜索项目" className="pl-9" />
+          </label>
+        </div>
+
+        <div className="mb-3 flex items-center gap-1 overflow-x-auto" aria-label="项目筛选">
+          {filters.map((filter) => (
+            <button
+              key={filter.key}
+              type="button"
+              onClick={() => setActiveFilter(filter.key)}
+              className={`h-8 shrink-0 rounded-md px-3 text-xs transition-colors ${
+                activeFilter === filter.key
+                  ? 'bg-primary/12 text-primary'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+            >
+              {filter.label}
+            </button>
+          ))}
+          <span className="ml-auto hidden text-xs text-muted-foreground sm:block">{visibleItems.length} 个项目</span>
+        </div>
+
+        {result.state === 'error' || result.state === 'unconfigured' ? (
+          <section className="rounded-lg border border-amber-400/20 bg-amber-400/[0.04] px-5 py-8 text-center">
+            <CircleAlert className="mx-auto mb-3 size-5 text-amber-300" aria-hidden="true" />
+            <h2 className="text-sm font-medium">后端数据暂未连接</h2>
+            <p className="mt-1 text-xs text-muted-foreground">连接 FastAPI 后，这里会显示真实采集与研究结果。</p>
+          </section>
+        ) : visibleItems.length === 0 ? (
+          <section className="rounded-lg border border-border bg-card px-5 py-10 text-center">
+            <h2 className="text-sm font-medium">当前筛选下没有项目</h2>
+            <p className="mt-1 text-xs text-muted-foreground">运行发现任务或切换筛选条件后再看。</p>
+          </section>
+        ) : (
+          <section className="overflow-hidden rounded-lg border border-border bg-card" aria-label="项目列表">
+            <div className="hidden grid-cols-[minmax(0,1fr)_110px_100px_118px_44px] border-b border-border px-4 py-2.5 text-[11px] font-medium text-muted-foreground lg:grid">
+              <span>项目</span><span>相关度</span><span>趋势</span><span>状态</span><span />
+            </div>
+            <div className="divide-y divide-border">
+              {visibleItems.map((project) => (
+                <button
+                  key={project.id}
+                  type="button"
+                  onClick={() => openProject(project)}
+                  className="group grid w-full gap-3 px-4 py-4 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 lg:grid-cols-[minmax(0,1fr)_110px_100px_118px_44px] lg:items-center lg:gap-0"
+                >
+                  <div className="min-w-0 pr-6">
+                    <div className="flex items-center gap-2">
+                      <h2 className="truncate text-sm font-medium text-slate-100">{project.title}</h2>
+                      {project.favorite ? <Bookmark className="size-3.5 fill-primary/30 text-primary" aria-label="已收藏" /> : null}
+                    </div>
+                    <p className="mt-1 truncate text-[13px] text-muted-foreground">{project.description || '暂无项目说明'}</p>
+                  </div>
+                  <div className="flex items-center justify-between lg:block">
+                    <span className="text-xs text-muted-foreground lg:hidden">相关度</span>
+                    <span className={`font-mono text-sm ${project.screening ? 'text-slate-100' : 'text-muted-foreground'}`}>{scoreLabel(project)}</span>
+                  </div>
+                  <div className="flex items-center justify-between lg:block">
+                    <span className="text-xs text-muted-foreground lg:hidden">趋势</span>
+                    <span className="font-mono text-sm text-primary">{project.trend_percent == null ? '—' : `${project.trend_percent > 0 ? '+' : ''}${project.trend_percent}%`}</span>
+                  </div>
+                  <Badge variant="outline" className="w-fit border-white/10 bg-white/5 text-slate-300">
+                    {project.research ? '研究完成' : statusLabels[project.status] ?? project.status}
+                  </Badge>
+                  <ChevronRight className="hidden size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 lg:block" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <Sheet open={selected !== null} onOpenChange={(open) => !open && closeProject()}>
+        <SheetContent className="w-full gap-0 sm:max-w-xl">
+          {selected ? (
+            <>
+              <SheetHeader className="border-b border-border px-5 py-5 pr-14">
+                <div className="mb-2 flex items-center gap-2">
+                  <Badge variant="outline" className="border-primary/20 bg-primary/8 text-primary">{scoreLabel(selected)}</Badge>
+                  <span className="text-xs text-muted-foreground">{selected.source_names.join(' · ')}</span>
+                </div>
+                <SheetTitle>{selected.title}</SheetTitle>
+                <SheetDescription>{selected.description || '暂无项目说明'}</SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+                <section>
+                  <h3 className="text-xs font-semibold text-muted-foreground">初筛结论</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-200">{selected.screening?.reason || '尚未运行 AI 初筛。'}</p>
+                </section>
+                <section className="grid grid-cols-3 gap-3 border-y border-border py-4">
+                  <div><p className="text-[11px] text-muted-foreground">Stars</p><p className="mt-1 font-mono text-sm">{selected.stars ?? '—'}</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">趋势</p><p className="mt-1 font-mono text-sm">{selected.trend_percent == null ? '—' : `${selected.trend_percent}%`}</p></div>
+                  <div><p className="text-[11px] text-muted-foreground">测试价值</p><p className="mt-1 font-mono text-sm">{selected.screening?.test_worthiness_score ?? '—'}</p></div>
+                </section>
+                <section>
+                  <h3 className="text-xs font-semibold text-muted-foreground">研究摘要</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-200">{selected.research?.executive_summary || '研究报告尚未生成。'}</p>
+                </section>
+                {detailLoading ? (
+                  <p className="text-xs text-muted-foreground">正在读取详细证据…</p>
+                ) : detail ? (
+                  <>
+                    {detail.research_report?.analysis ? (
+                      <details className="group rounded-md border border-border bg-white/[0.02] px-4 py-3">
+                        <summary className="cursor-pointer list-none text-xs font-semibold text-slate-200">
+                          展开完整研究要点
+                        </summary>
+                        <div className="mt-4 space-y-4 border-t border-border pt-4">
+                          {reportFields.map(([key, label]) => {
+                            const value = detail.research_report?.analysis?.[key];
+                            return typeof value === 'string' ? (
+                              <div key={key}>
+                                <h4 className="text-[11px] font-medium text-muted-foreground">{label}</h4>
+                                <p className="mt-1 text-sm leading-6 text-slate-300">{value}</p>
+                              </div>
+                            ) : null;
+                          })}
+                        </div>
+                      </details>
+                    ) : null}
+                    {detail.evidence.length ? (
+                      <section>
+                        <h3 className="text-xs font-semibold text-muted-foreground">证据边界</h3>
+                        <div className="mt-3 space-y-3">
+                          {detail.evidence.map((item, index) => (
+                            <div key={`${item.evidence_type}-${index}`} className="rounded-md border border-border px-3 py-3">
+                              <Badge variant="outline" className="mb-2 border-white/10 text-[10px] text-muted-foreground">
+                                {evidenceLabels[item.evidence_type] ?? item.evidence_type}
+                              </Badge>
+                              <p className="text-sm leading-6 text-slate-300">{item.statement}</p>
+                              {item.source_url ? (
+                                <a href={item.source_url} target="_blank" rel="noreferrer" className="mt-2 inline-flex text-[11px] text-primary hover:underline">
+                                  {item.source_title || '查看来源'}
+                                </a>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      </section>
+                    ) : null}
+                  </>
+                ) : null}
+                <a href={selected.canonical_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline">
+                  打开官方仓库 <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </a>
+              </div>
+              <SheetFooter className="border-t border-border p-4">
+                <Button onClick={saveProject} disabled={!result.apiBaseUrl || saving || selected.favorite}>
+                  {selected.favorite ? <Check data-icon="inline-start" /> : <Bookmark data-icon="inline-start" />}
+                  {selected.favorite ? '已收藏' : saving ? '保存中' : '收藏项目'}
+                </Button>
+              </SheetFooter>
+            </>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+    </>
+  );
+}

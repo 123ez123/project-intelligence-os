@@ -41,6 +41,20 @@ class Settings(BaseSettings):
     github_discovery_max_results: int = Field(default=30, ge=1, le=100)
     github_inactive_days: int = Field(default=730, ge=30, le=3650)
 
+    llm_cheap_provider: str | None = None
+    llm_cheap_model: str | None = None
+    llm_reasoning_provider: str | None = None
+    llm_reasoning_model: str | None = None
+    llm_request_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    llm_max_retries: int = Field(default=1, ge=0, le=3)
+    screening_request_reserve_cny: float = Field(default=0.25, ge=0)
+    research_request_reserve_cny: float = Field(default=1.50, ge=0)
+
+    openai_api_key: str | None = None
+    openai_api_base_url: str = "https://api.openai.com/v1"
+    openai_input_cost_cny_per_million: float = Field(default=0, ge=0)
+    openai_output_cost_cny_per_million: float = Field(default=0, ge=0)
+
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() == "development"

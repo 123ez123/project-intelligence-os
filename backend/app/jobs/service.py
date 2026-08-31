@@ -99,6 +99,24 @@ async def mark_running(
     return job
 
 
+async def mark_waiting_approval(
+    session: AsyncSession,
+    job: SystemJob,
+    *,
+    error_code: str,
+    message: str,
+) -> SystemJob:
+    if job.status != JobStatus.QUEUED:
+        raise InvalidJobTransition(f"{job.status} cannot transition to WAITING_APPROVAL")
+
+    job.status = JobStatus.WAITING_APPROVAL
+    job.error_code = error_code
+    job.error_message = message
+    await session.commit()
+    await session.refresh(job)
+    return job
+
+
 async def mark_succeeded(
     session: AsyncSession,
     job: SystemJob,
@@ -199,4 +217,3 @@ async def recover_stale_jobs(
 
     await session.commit()
     return requeued, failed
-

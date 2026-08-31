@@ -30,7 +30,7 @@ export function PhasePlaceholder({ title, phase, focus }: PhasePlaceholderProps)
         <CircleDashed className="mb-4 size-5 text-primary" aria-hidden="true" />
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
         <p className="mt-2 text-sm leading-6 text-muted-foreground">{focus}</p>
-        <p className="mt-4 text-xs text-muted-foreground">Phase 0 只建立页面入口；真实数据与操作会在对应阶段接入。</p>
+        <p className="mt-4 text-xs text-muted-foreground">该能力将在对应阶段接入真实数据；当前不展示伪造的演示结果。</p>
 
         <Link href="/" className={cn(buttonVariants(), 'mt-8')}>
           <ArrowLeft data-icon="inline-start" />

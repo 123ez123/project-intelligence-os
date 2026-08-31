@@ -1,0 +1,119 @@
+export type ScreeningSummary = {
+  decision: 'IGNORE' | 'WATCH' | 'RESEARCH' | 'DEEP_ANALYZE';
+  personal_relevance_score: number;
+  trend_score: number;
+  test_worthiness_score: number;
+  reason: string;
+  categories: string[];
+};
+
+export type ResearchSummary = {
+  id: string;
+  executive_summary: string;
+  test_recommendation: string;
+  created_at: string;
+};
+
+export type ProjectItem = {
+  id: string;
+  title: string;
+  description: string | null;
+  canonical_url: string;
+  status: string;
+  favorite: boolean;
+  source_names: string[];
+  stars: number | null;
+  trend_percent: number | null;
+  last_commit_at: string | null;
+  screening: ScreeningSummary | null;
+  research: ResearchSummary | null;
+};
+
+export type ProjectListResponse = {
+  items: ProjectItem[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ResearchEvidence = {
+  evidence_type: 'OFFICIAL_CLAIM' | 'EXTERNAL_EVIDENCE' | 'SYSTEM_INFERENCE' | 'TEST_EVIDENCE';
+  statement: string;
+  source_title: string | null;
+  source_url: string | null;
+};
+
+export type ProjectDetail = ProjectItem & {
+  primary_language: string | null;
+  license_spdx: string | null;
+  topics: string[];
+  repository_created_at: string | null;
+  repository_updated_at: string | null;
+  latest_release: Record<string, unknown> | null;
+  research_report: {
+    analysis?: Record<string, unknown>;
+  } | null;
+  evidence: ResearchEvidence[];
+};
+
+export type DashboardData = {
+  data_state: 'ready' | 'empty';
+  discovered_today: number;
+  waiting_approval: number;
+  completed_today: number;
+  daily_cost_cny: string;
+  daily_budget_cny: string;
+  provider_configured: boolean;
+  top_projects: ProjectItem[];
+  latest_job: {
+    id: string;
+    job_type: string;
+    completed_at: string | null;
+    result: Record<string, unknown> | null;
+  } | null;
+};
+
+export type DataResult<T> = {
+  state: 'ready' | 'empty' | 'unconfigured' | 'error';
+  data: T | null;
+  apiBaseUrl: string | null;
+};
+
+function configuredApiBase(): string | null {
+  const value = process.env.API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL;
+  return value ? value.replace(/\/$/, '') : null;
+}
+
+async function load<T>(path: string): Promise<DataResult<T>> {
+  const apiBaseUrl = configuredApiBase();
+  if (!apiBaseUrl) {
+    return { state: 'unconfigured', data: null, apiBaseUrl: null };
+  }
+  try {
+    const response = await fetch(`${apiBaseUrl}${path}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      return { state: 'error', data: null, apiBaseUrl };
+    }
+    const data = (await response.json()) as T;
+    const items = (data as { items?: unknown[]; top_projects?: unknown[] }).items
+      ?? (data as { top_projects?: unknown[] }).top_projects;
+    return {
+      state: Array.isArray(items) && items.length === 0 ? 'empty' : 'ready',
+      data,
+      apiBaseUrl,
+    };
+  } catch {
+    return { state: 'error', data: null, apiBaseUrl };
+  }
+}
+
+export function loadProjects(): Promise<DataResult<ProjectListResponse>> {
+  return load<ProjectListResponse>('/api/v1/projects?limit=100');
+}
+
+export function loadDashboard(): Promise<DataResult<DashboardData>> {
+  return load<DashboardData>('/api/v1/dashboard');
+}

@@ -3,17 +3,21 @@ import asyncio
 import hashlib
 import json
 from datetime import datetime, timezone
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.enums import JobStatus, JobType
-from app.db.models import User
+from app.db.models import Project, User
 from app.db.session import SessionFactory
+from app.analysis.runner import execute_paid_analysis_job
+from app.analysis.service import research_project, screen_project
 from app.discovery.github import GitHubClient
 from app.discovery.runner import execute_github_discovery_job
 from app.jobs.service import InvalidJobTransition, create_job, recover_stale_jobs, retry_failed
+from app.providers.factory import ProviderConfigurationError, create_llm_provider
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -25,6 +29,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     discover.add_argument("--query", required=True, help="GitHub repository search query")
     discover.add_argument("--max-results", type=int, default=None, help="1-100, defaults to settings")
+    screening = commands.add_parser("screen-project", help="Run AI initial screening for one project")
+    screening.add_argument("--project-id", required=True)
+    research = commands.add_parser("research-project", help="Run evidence-bound research for one project")
+    research.add_argument("--project-id", required=True)
     return parser
 
 
@@ -44,6 +52,46 @@ def _daily_dedupe_key(owner_id: str, query: str, max_results: int) -> str:
     digest = hashlib.sha256(f"{normalized}|{max_results}".encode()).hexdigest()[:20]
     day = datetime.now(timezone.utc).date().isoformat()
     return f"discovery:github:{owner_id}:{day}:{digest}"
+
+
+def _daily_project_job_key(job_name: str, owner_id: str, project_id: str) -> str:
+    day = datetime.now(timezone.utc).date().isoformat()
+    return f"{job_name}:{owner_id}:{project_id}:{day}:v1"
+
+
+async def _load_runnable_job(
+    session,
+    *,
+    owner_id: str,
+    project_id: str,
+    job_type: JobType,
+    job_name: str,
+    estimated_cost_cny: Decimal,
+):
+    project = await session.scalar(
+        select(Project).where(Project.id == project_id, Project.owner_id == owner_id)
+    )
+    if project is None:
+        raise ValueError("Project does not exist for the configured owner")
+
+    creation = await create_job(
+        session,
+        job_type=job_type,
+        request_id=str(uuid4()),
+        dedupe_key=_daily_project_job_key(job_name, owner_id, project_id),
+        payload={"project_id": project_id},
+        owner_id=owner_id,
+        max_retries=get_settings().job_default_max_retries,
+        estimated_cost_cny=estimated_cost_cny,
+    )
+    job = creation.job
+    if job.status == JobStatus.FAILED:
+        try:
+            job = await retry_failed(session, job)
+        except InvalidJobTransition:
+            # 达到重试上限后保持失败收敛，不再发起付费请求。
+            pass
+    return creation, job
 
 
 async def discover_github(query: str, max_results: int | None) -> int:
@@ -117,12 +165,112 @@ async def discover_github(query: str, max_results: int | None) -> int:
         return 0 if job.status == JobStatus.SUCCEEDED else 1
 
 
+async def run_project_analysis(project_id: str, *, task: str) -> int:
+    settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    reserve = Decimal(
+        str(
+            settings.screening_request_reserve_cny
+            if task == "screening"
+            else settings.research_request_reserve_cny
+        )
+    )
+    async with SessionFactory() as session:
+        await recover_stale_jobs(session)
+        creation, job = await _load_runnable_job(
+            session,
+            owner_id=owner.id,
+            project_id=project_id,
+            job_type=JobType.RESEARCH,
+            job_name=task,
+            estimated_cost_cny=reserve,
+        )
+        if job.status == JobStatus.SUCCEEDED:
+            print(json.dumps({"reused": True, "job_id": job.id, "result": job.result}, ensure_ascii=False))
+            return 0
+        if job.status != JobStatus.QUEUED:
+            print(json.dumps({"job_id": job.id, "status": job.status.value}, ensure_ascii=False))
+            return 0
+
+        # 只有确定要执行新的付费 Job 时才校验 Provider 配置。
+        # 这样查看已完成的幂等结果不会被当前 Key 状态阻塞。
+        provider = create_llm_provider(settings, task=task)
+        github_client = None
+        try:
+            if task == "screening":
+                async def analysis_call():
+                    return await screen_project(
+                        session,
+                        owner_id=owner.id,
+                        project_id=project_id,
+                        job_id=job.id,
+                        provider=provider,
+                        timeout_seconds=settings.llm_request_timeout_seconds,
+                        max_retries=settings.llm_max_retries,
+                    )
+            else:
+                github_client = GitHubClient(
+                    token=settings.github_token,
+                    api_base_url=settings.github_api_base_url,
+                    api_version=settings.github_api_version,
+                    timeout_seconds=settings.github_request_timeout_seconds,
+                    max_retries=settings.github_max_retries,
+                )
+
+                async def analysis_call():
+                    return await research_project(
+                        session,
+                        owner_id=owner.id,
+                        project_id=project_id,
+                        job_id=job.id,
+                        llm_provider=provider,
+                        github_provider=github_client,
+                        timeout_seconds=settings.llm_request_timeout_seconds,
+                        max_retries=settings.llm_max_retries,
+                    )
+
+            job = await execute_paid_analysis_job(
+                session,
+                job=job,
+                analysis_call=analysis_call,
+                reserved_cny=reserve,
+                daily_limit_cny=Decimal(str(settings.daily_ai_budget_cny)),
+                lease_seconds=settings.job_lease_timeout_seconds,
+            )
+        finally:
+            if github_client is not None:
+                await github_client.close()
+            await provider.close()
+
+        print(
+            json.dumps(
+                {
+                    "reused": not creation.created,
+                    "job_id": job.id,
+                    "status": job.status.value,
+                    "result": job.result,
+                    "error": job.error_message,
+                },
+                ensure_ascii=False,
+            )
+        )
+        return 0 if job.status == JobStatus.SUCCEEDED else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
         return await discover_github(args.query, args.max_results)
+    if args.command == "screen-project":
+        return await run_project_analysis(args.project_id, task="screening")
+    if args.command == "research-project":
+        return await run_project_analysis(args.project_id, task="research")
     raise ValueError(f"Unknown command: {args.command}")
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(async_main()))
+    try:
+        raise SystemExit(asyncio.run(async_main()))
+    except ProviderConfigurationError as exc:
+        print(json.dumps({"status": "CONFIGURATION_REQUIRED", "error": str(exc)}, ensure_ascii=False))
+        raise SystemExit(2) from None

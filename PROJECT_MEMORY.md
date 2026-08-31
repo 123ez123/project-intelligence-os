@@ -63,48 +63,54 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前已完成里程碑：Phase 1**
+**当前已完成里程碑：Phase 2**
 
-GitHub Discovery 基础闭环已建立：真实公开仓库搜索、统一 Candidate、Project/Source 确定性去重、Metric Snapshot、规则过滤与原因记录、发现 Job 幂等与安全重试已实现。下一里程碑是 Phase 2。
+AI 初筛、证据约束研究、付费预算闸门和真实 Dashboard / Projects 已建立。本阶段严格分开 Official Claim / External Evidence / System Inference，未执行项目代码时绝不生成 Test Evidence。下一里程碑是 Phase 3。
 
 # 5. Current State
 
 - 2026-08-31 确认为 Empty Greenfield Project，无历史代码、无 Git 仓库、无旧数据。
 - Phase 0 已完成：长期文档、Web Shell、FastAPI、PostgreSQL/Alembic 基础、可持久 Job 状态机、Provider 合同和自动测试已建立。
 - Phase 1 已完成：GitHub REST Provider、Candidate 规则过滤、Project/ProjectSource 归一化、指标快照和发现 Job 执行入口已建立。
-- 所有 Dashboard 数据都是标记清楚的 Phase 0 演示数据，不可当作真实采集/测试结果。
+- Phase 2 已完成：严格初筛 Schema、证据研究、OpenAI Responses Provider、用量/预算记账和真实 Dashboard / Projects 已建立。
+- Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
 
 - 长期愿景、原则、目标体验、V0.1 边界和后续 Agent 入口规则已沉淀。
 - `DESIGN.md` 已锁定高密度专业工作台和 **Complex system, simple surface** 原则。
-- Dashboard Shell 与 Projects / Test Lab / Content / Persona / Settings 入口已建立，且演示数据已明确标注。
+- Dashboard / Projects 真实数据工作台和 Test Lab / Content / Persona / Settings 后续阶段入口已建立。
 - FastAPI 健康/就绪端点、PostgreSQL/Supabase 兼容模型和 Alembic 首次迁移已建立。
 - Job 幂等创建、状态转移、有限重试和重启恢复已有 4 个自动测试。
-- LLMProvider/ImageProvider 的可替换合同已建立，未接任何真实供应商。
+- LLMProvider/ImageProvider 的可替换合同已建立；LLM 第一个适配器是 OpenAI Responses，ImageProvider 仍未实现。
 - 数据库迁移已实际完成一次升级与回退验证；前端构建、Lint、Python 编译和依赖安全审计已通过。
 - GitHub 搜索、必需请求头、Release 补充、限流处理和有限 Provider 重试已实现。
 - 被过滤 Candidate 也会保存原因；重复仓库不重复建 Project，但会记录 `FILTERED_DUPLICATE` 及命中的去重键。
 - 同一发现 Job 重试会更新同一份指标快照，新 Job 才生成新快照。
 - Phase 1 后端自动测试已增至 23 项；Alembic 升级/回退和一次未认证 GitHub 真实只读请求已通过。
+- 初筛完整记录相关性、类别、6 项评分、决策、理由、Provider / Model 和 Prompt 版本。
+- 研究报告保存 source catalog 快照；官方/外部证据必须引用类型匹配的存在来源，系统推断不伪装外部依据。
+- 付费 Job 已实现请求前预留、超预算转待批准、成功结算和异常输出保守记账；Provider 和 Job 重试都有硬上限。
+- Phase 2 后端自动测试已增至 35 项；前端 Lint/生产构建、SQLite 升降级、PostgreSQL 离线 DDL 和公开 GitHub 真实数据端到端读取已通过。
 
 # 7. Known Issues
 
 - GitHub 发现当前通过 CLI 手动触发，尚未接 Scheduler；HN / Reddit 也尚未接入。
-- 当前前端是独立演示 Shell，尚未连接 FastAPI 和真实 PostgreSQL 数据。
-- 尚未接入 AI Initial Screening / Research，现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论。
-- 当前开发主机没有 Docker；Phase 1 迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 1 迁移。
-- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 2–10。
+- 现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论；尚需用户真实标注数据调整。
+- 当前未配置用户授权的 OpenAI Key，因此没有执行真实付费初筛/研究；Provider 合同、严格 Schema、错误和成本边界已通过模拟 HTTP 测试。
+- V0.1 尚无登录鉴权，FastAPI 不得直接暴露公网。Sites 托管前端如未配置受保护的 API，会如实显示未连接状态。
+- 当前开发主机没有 Docker；迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 2 迁移。
+- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 3–10。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 
 # 8. Next Milestone
 
-**Phase 2：AI Initial Screening + Research + 真实工作台**
+**Phase 3：Telegram Daily Digest + URL Research + 自然语言遥控起点**
 
-1. 建立便宜模型初筛与严格结构化输出。
-2. 建立 Research Engine 和事实层级，明确区分 Official Claim / External Evidence / System Inference。
-3. 让 Dashboard / Projects 读取真实后端数据，仍遵守 **Complex system, simple surface**。
-4. 补齐 Provider timeout、错误归一化、用量与预算记录。
+1. 建立 Telegram webhook/update 幂等边界和单用户 allowlist。
+2. 建立每日 Top 5 Digest，优先发真正值得看的项目，不发数据大屏式消息。
+3. 支持用户直接发 URL 进入受控研究 Job。
+4. 建立最小自然语言遥控，但不让 Bot 越过预算、安全和批准闸门。
 
 # 9. Future Roadmap
 
@@ -129,7 +135,7 @@ V0.1 明确不做：
 - 自动社媒发布、公众号自动发布。
 - 公开注册、公开登录、会员、支付、社区、评论、排行榜、手机 App。
 - 复杂推荐算法、本地大模型、自建 GPU 集群、超前的大规模多租户优化。
-- 当前 Phase 1 之后仍明确不做：未审批的付费 LLM 调用、Telegram 调用、陌生代码执行、生图、真实内容生成或自动发布。
+- 当前 Phase 2 之后仍明确不做：未审批/超预算的付费 LLM 调用、未授权的 Telegram 调用、陌生代码执行、生图、真实内容生成或自动发布。
 
 # 11. Decision Log
 
@@ -164,3 +170,10 @@ V0.1 明确不做：
 - **决定**：同一 Discovery Job 的指标快照以 `(project_id, collection_job_id)` 幂等；Job 重试不制造假趋势。
 - **决定**：Phase 1 初始规则为 fork / archived / disabled 直接过滤，730 天未推送视为不活跃；无关且低于 25 stars 过滤；超过 14 天、低于 2 stars、0 fork 且无描述视为低信号。
 - **边界**：上述阈值是根据已确认 Discovery Profile 建立的可测试初始假设，尚没有用户标注数据证明其最优；后续必须根据错杀/放过数据调整。
+
+## 2026-08-31 — Phase 2 事实边界与成本闸门
+
+- **决定**：初筛和研究都使用版本化 Prompt + strict JSON Schema + 业务层二次验证，不盲信 Provider 输出。
+- **决定**：研究证据必须引用当次 source catalog 中已存在且类型匹配的来源；本阶段 Schema 不允许 `TEST_EVIDENCE`。
+- **决定**：付费请求必须先预留预算；格式错误仍可能已消耗 token，所以保守记账。未配置价格不等于免费。
+- **决定**：Dashboard / Projects 不再使用演示数据；首层只显示判断必需信息，完整报告和证据进 Drawer，落实 **Complex system, simple surface**。

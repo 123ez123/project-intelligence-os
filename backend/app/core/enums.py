@@ -45,6 +45,20 @@ class FilterReason(StrEnum):
     FILTERED_SPAM = "FILTERED_SPAM"
 
 
+class ScreeningDecision(StrEnum):
+    IGNORE = "IGNORE"
+    WATCH = "WATCH"
+    RESEARCH = "RESEARCH"
+    DEEP_ANALYZE = "DEEP_ANALYZE"
+
+
+class EvidenceType(StrEnum):
+    OFFICIAL_CLAIM = "OFFICIAL_CLAIM"
+    EXTERNAL_EVIDENCE = "EXTERNAL_EVIDENCE"
+    SYSTEM_INFERENCE = "SYSTEM_INFERENCE"
+    TEST_EVIDENCE = "TEST_EVIDENCE"
+
+
 class JobType(StrEnum):
     DISCOVERY = "DISCOVERY"
     RESEARCH = "RESEARCH"

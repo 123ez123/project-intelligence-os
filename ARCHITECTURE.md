@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 1 已接入只读 GitHub REST Provider；仍不执行任何陌生代码。
+- Phase 2 已接入只读 GitHub REST 研究材料、OpenAI Responses 结构化输出和真实 Web 工作台；仍不执行任何陌生代码。
 
 ## 2. Proposed Architecture
 
@@ -56,9 +56,10 @@ Telegram Bot                 Web Workspace (React / Vinext)
 │  │  ├─ core/            # config / logging / enums
 │  │  ├─ db/              # session / models / migrations support
 │  │  ├─ jobs/            # job service / recovery / worker contracts
-│  │  ├─ providers/       # LLM/Image adapters（后续 Phase）
-│  │  ├─ prompts/         # 版本化 Prompt + schema（后续 Phase）
-│  │  ├─ services/        # domain services
+│  │  ├─ providers/       # LLM/Image 合同、Router 与适配器
+│  │  ├─ prompts/         # 版本化 Prompt + 严格 schema
+│  │  ├─ analysis/        # 初筛、研究与付费 Job 执行器
+│  │  ├─ budget/          # 事前预留、释放与结算
 │  │  └─ main.py
 │  ├─ alembic/                 # PostgreSQL 迁移
 │  └─ tests/
@@ -98,6 +99,8 @@ Telegram Bot                 Web Workspace (React / Vinext)
 
 `LLMProvider` 统一：`request`、timeout、retry limit、usage、estimated cost、error normalization。任务级 Router 将 Cheap / Reasoning / Writing 任务映射到 Provider + Model，业务不知道供应商 SDK。
 
+Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，并设置 `store=false`。业务必须再用 Pydantic 验证，不把 Provider 返回当成可信数据。模型名与当前价格全部由环境配置注入；价格未配置时按预留额保守结算。
+
 `ImageProvider` 统一：`submit / poll / cancel / get_result / normalize_error / estimate_cost`。V0.1 第一实现是 `RunningHubProvider`，但业务不写死。
 
 ### Discovery
@@ -114,6 +117,8 @@ Telegram Bot                 Web Workspace (React / Vinext)
 - 输出结构化报告，不是 README 翻译。
 - 每条关键结论带事实层：`OFFICIAL_CLAIM / EXTERNAL_EVIDENCE / SYSTEM_INFERENCE / TEST_EVIDENCE`。
 - Prompt 与输入/输出 Schema 放在 `backend/app/prompts/`，版本化，不散落于 Route。
+- Phase 2 输入目录只接受 GitHub 官方仓库/README/Release 与公开 Issue；报告中的每条官方/外部证据都必须指向已存在且类型匹配的 `source_key`。
+- `SYSTEM_INFERENCE` 不得伪装来源；Phase 2 Schema 不包含 `TEST_EVIDENCE`，防止未运行代码却声称实测。
 
 ### Test Lab
 
@@ -145,6 +150,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 - 请求前核对任务估算与当日预算；预算不足进 `WAITING_APPROVAL` 或被阻止，不先调用后记账。
 - 请求后记录 provider/model/tokens/request count/estimated cost/actual cost/timestamp/reference。
 - 供应商重试次数和 Job 重试次数分开，但两者都必须有硬上限。
+- 当日已占用金额按 `RESERVED - RELEASED + CONSUMED + ADJUSTED` 计算；超预算的 Job 直接进 `WAITING_APPROVAL`。输出格式错误时 Provider 已可能产生费用，会保守记账而不当作免费失败。
 
 ## 5. Database Proposal
 
@@ -169,9 +175,16 @@ Telegram Bot                 Web Workspace (React / Vinext)
 | `project_sources` seen fields | 最近发现时间与来源计数 | 确定性 source external ID 唯一 |
 | `project_metric_snapshots.collection_job_id` | 防止 Job 重试重复快照 | `(project_id, collection_job_id)` 唯一 |
 
+### Phase 2 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `project_screenings` | 严格初筛评分、决策与提示版本 | job_id 唯一，防止重复结果 |
+| `research_reports` | 结构化研究与 source catalog 快照 | job_id 唯一 |
+| `research_evidence` | 报告结论的事实层和来源 | report_id + evidence_type 索引 |
+
 ### 后续按 Phase 建表
 
-- Phase 2：`project_analysis`、`project_claims`。
 - Phase 4/5：`test_runs`、`test_artifacts`、`claim_verifications`。
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
 - Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
@@ -188,6 +201,9 @@ Telegram Bot                 Web Workspace (React / Vinext)
 - `POST /api/v1/jobs`：内部/受控创建 Job，必须带 request_id/dedupe_key。
 - `GET /api/v1/jobs/{id}`：查看持久 Job 状态。
 - `python -m app.cli discover-github --query ...`：Phase 1 受控手动执行入口；同用户/日期/查询/数量共用幂等 Job。
+- `python -m app.cli screen-project --project-id ...`：低成本初筛，事前预算闸门。
+- `python -m app.cli research-project --project-id ...`：证据约束研究，事前预算闸门。
+- `GET /api/v1/dashboard`、`GET /api/v1/projects`、`GET /api/v1/projects/{id}` 和项目 action：Phase 2 真实 Web 数据合同。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -236,3 +252,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. Project / ProjectSource 按 repo ID 和 canonical URL 去重，被过滤 Candidate 仍保存。
 4. 指标快照与 Discovery Job 关联，防止重试制造重复趋势。
 5. CLI 是当前手动入口；Scheduler、真实 Web 列表、HN/Reddit 和 AI 初筛不在本阶段内。
+
+## 11. Phase 2 Implemented Boundary
+
+1. 初筛和研究 Prompt 有版本和严格 Schema；业务层再次校验 Provider 输出。
+2. 研究只使用已保存的 GitHub 项目元数据与当次取得的 README / Issue；未做实测不产生实测证据。
+3. 付费 Job 先预留预算、后调用、再结算；限流、Provider 失败、格式错误和未知异常分别收敛。
+4. Dashboard / Projects 只显示真实 API 数据；列表保持简洁，详细报告和证据进右侧 Drawer。
+5. Scheduler、Telegram、真实代码测试、Persona 和内容生成仍不在本阶段。

@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Awaitable, Callable
@@ -79,6 +80,23 @@ class GitHubRelease(BaseModel):
     published_at: datetime | None = None
 
 
+class GitHubReadme(BaseModel):
+    encoding: str
+    content: str
+    html_url: str
+
+
+class GitHubIssue(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    number: int
+    title: str
+    html_url: str
+    body: str | None = None
+    comments: int = 0
+    pull_request: dict[str, Any] | None = None
+
+
 @dataclass(frozen=True)
 class GitHubSearchResult:
     repositories: list[GitHubRepository]
@@ -144,13 +162,13 @@ class GitHubClient:
     async def __aexit__(self, *_: object) -> None:
         await self.close()
 
-    async def _request_json(
+    async def _request(
         self,
         path: str,
         *,
         params: dict[str, str | int] | None = None,
         allow_not_found: bool = False,
-    ) -> tuple[dict[str, Any] | None, httpx.Headers]:
+    ) -> httpx.Response | None:
         for attempt in range(self.max_retries + 1):
             try:
                 # 即使测试或上层注入了 AsyncClient，也不能丢掉 GitHub 要求的请求头。
@@ -162,7 +180,7 @@ class GitHubClient:
                 continue
 
             if response.status_code == 404 and allow_not_found:
-                return None, response.headers
+                return None
 
             if response.status_code in {403, 429}:
                 remaining = _optional_int(response.headers.get("x-ratelimit-remaining"))
@@ -193,9 +211,35 @@ class GitHubClient:
                     pass
                 raise GitHubAPIError(message, status_code=response.status_code)
 
-            return response.json(), response.headers
+            return response
 
         raise GitHubAPIError("GitHub request failed without a response")
+
+    async def _request_json(
+        self,
+        path: str,
+        *,
+        params: dict[str, str | int] | None = None,
+        allow_not_found: bool = False,
+    ) -> tuple[Any | None, httpx.Headers]:
+        response = await self._request(
+            path,
+            params=params,
+            allow_not_found=allow_not_found,
+        )
+        if response is None:
+            return None, httpx.Headers()
+        try:
+            return response.json(), response.headers
+        except ValueError as exc:
+            raise GitHubAPIError("GitHub response is not valid JSON") from exc
+
+    @staticmethod
+    def _repository_path(full_name: str) -> str:
+        owner, separator, repository = full_name.partition("/")
+        if not separator or not owner or not repository:
+            raise GitHubAPIError(f"Invalid GitHub repository name: {full_name}")
+        return f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}"
 
     async def search_repositories(
         self,
@@ -229,10 +273,7 @@ class GitHubClient:
         )
 
     async def get_latest_release(self, full_name: str) -> dict[str, Any] | None:
-        owner, separator, repository = full_name.partition("/")
-        if not separator or not owner or not repository:
-            raise GitHubAPIError(f"Invalid GitHub repository name: {full_name}")
-        path = f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}/releases/latest"
+        path = f"{self._repository_path(full_name)}/releases/latest"
         payload, _ = await self._request_json(path, allow_not_found=True)
         if payload is None:
             return None
@@ -241,6 +282,62 @@ class GitHubClient:
         except ValidationError as exc:
             raise GitHubAPIError("GitHub release response schema is invalid") from exc
         return release.model_dump(mode="json")
+
+    async def get_readme(self, full_name: str, *, max_characters: int = 24000) -> dict[str, str] | None:
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/readme",
+            allow_not_found=True,
+        )
+        if payload is None:
+            return None
+        try:
+            readme = GitHubReadme.model_validate(payload)
+            if readme.encoding != "base64":
+                raise ValueError("unsupported README encoding")
+            decoded = base64.b64decode(readme.content, validate=False).decode("utf-8", errors="replace")
+        except (ValidationError, ValueError) as exc:
+            raise GitHubAPIError("GitHub README response schema is invalid") from exc
+        return {"url": readme.html_url, "content": decoded[:max_characters]}
+
+    async def list_open_issues(
+        self,
+        full_name: str,
+        *,
+        max_items: int = 5,
+    ) -> list[dict[str, Any]]:
+        payload, _ = await self._request_json(
+            f"{self._repository_path(full_name)}/issues",
+            params={
+                "state": "open",
+                "sort": "comments",
+                "direction": "desc",
+                "per_page": min(max(max_items * 2, 1), 30),
+            },
+        )
+        if not isinstance(payload, list):
+            raise GitHubAPIError("GitHub issues response schema is invalid")
+
+        issues: list[dict[str, Any]] = []
+        try:
+            for item in payload:
+                issue = GitHubIssue.model_validate(item)
+                # GitHub issues endpoint 也会返回 Pull Request，研究投诉时必须排除。
+                if issue.pull_request is not None:
+                    continue
+                issues.append(
+                    {
+                        "number": issue.number,
+                        "title": issue.title,
+                        "url": issue.html_url,
+                        "body": (issue.body or "")[:3000],
+                        "comments": issue.comments,
+                    }
+                )
+                if len(issues) >= max_items:
+                    break
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub issues response schema is invalid") from exc
+        return issues
 
 
 def repository_to_candidate(
