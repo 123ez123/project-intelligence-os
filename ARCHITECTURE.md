@@ -421,5 +421,5 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 ## 20. Phase 11 Readiness Boundary
 
 1. `phase11-readiness` 只读检查本机 `psql`、Docker、RunningHub 配置和对象存储配置，不打印 Secret，也不发起真实外部请求。
-2. 2026-08-31 实测发现 `psql` 客户端，但没有 Docker/Podman、RunningHub 配置或对象存储；报告为 `NOT_READY`，真实验收保持未执行。Phase 11 预检新增 2 项测试，后端总数为 105 项。
+2. 2026-08-31 实测发现 `psql` 客户端和本机 PostgreSQL 监听，但默认项目 role/database 不存在；同时没有 Docker/Podman、RunningHub 配置或对象存储。报告为 `NOT_READY`，真实验收保持未执行。Phase 11 预检新增 2 项测试，后端总数为 105 项。
 3. `psql` 客户端存在不代表 PostgreSQL 实例可连接；真实迁移、GPU、L2 和对象存储验收必须在授权和地址/凭据明确后单独执行。
