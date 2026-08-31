@@ -103,12 +103,15 @@ async def list_project_views(
     status: ProjectStatus | None = None,
     favorite: bool | None = None,
     query: str | None = None,
+    exclude_statuses: tuple[ProjectStatus, ...] = (),
     limit: int = 50,
     offset: int = 0,
 ) -> tuple[list[ProjectView], int]:
     conditions = [Project.owner_id == owner_id]
     if status is not None:
         conditions.append(Project.status == status)
+    if exclude_statuses:
+        conditions.append(Project.status.not_in(exclude_statuses))
     if favorite is not None:
         conditions.append(Project.favorite.is_(favorite))
     if query:

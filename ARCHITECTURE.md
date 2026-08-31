@@ -511,4 +511,18 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 3. Content 缺 Persona 时引导 Persona，缺研究/测试合格项目时引导 Projects；低频原因不常驻主列表。
 4. 这一阶段只改信息表达和导航，不放宽研究、测试、成本、审批或发布边界。
 
-下一里程碑为 Phase 20：在用户授权和最小权限配置具备时进行一次低风险真实 S3/R2 上传、SHA-256/metadata 回验；否则继续运行并观察 Scheduler、归档租约和失败计数，不宣称真实上传。
+Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 Dashboard 信任边界修复。
+
+## 29. Phase 20 Archive Observability Boundary
+
+1. Settings 只读显示当前 owner 的归档计数；不返回临时 URL、存储地址、Secret 或 Provider 错误原文。
+2. `pending`、`active_lease`、`failed_retryable`、`exhausted` 口径互斥；第三次有效租约不能同时显示为已停止重试。
+3. 配置完整只标记 `CONFIGURED_UNVERIFIED`；没有真实上传和读取回验前不得显示“运行正常”。
+4. 归档是低频运维信息，进入 Settings 并按需展开，不增加 Dashboard 数据大屏。
+
+## 30. Phase 21 Dashboard Trust Guard
+
+1. Dashboard 的“今天最值得看”在数据库查询阶段排除 `IGNORED` 和 `REJECTED`。
+2. Projects 仍可按筛选查看完整项目集合；该规则只防止已否定项目回流到推荐焦点。
+
+下一里程碑为 Phase 22：具备授权时进行低风险真实对象存储试航；否则继续积累连续运行证据。

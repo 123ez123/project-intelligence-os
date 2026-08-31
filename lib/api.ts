@@ -357,6 +357,30 @@ export type DataResult<T> = {
   apiBaseUrl: string | null;
 };
 
+/**
+ * 图片归档的可观测性摘要。
+ *
+ * 这些数字只表示后端实际查询到的资产数量；对象存储未配置或接口失败时，
+ * 前端不会用 0 代替未知状态。status/message 由后端负责给出结论，便于后续
+ * 增加状态时保持前端向后兼容。
+ */
+export type AssetArchiveStatus = {
+  pending: number;
+  active_lease: number;
+  failed_retryable: number;
+  exhausted: number;
+  archived: number;
+  /** 后端状态结论；旧后端暂未返回时，前端按数量摘要显示兼容状态。 */
+  status?: string;
+  message?: string;
+  /** 兼容尚未升级到 status/message 的后端响应。 */
+  storage_configured?: boolean;
+};
+
+export type SettingsData = {
+  asset_archive: AssetArchiveStatus;
+};
+
 function configuredApiBase(): string | null {
   const value = process.env.API_BASE_URL;
   return value ? value.replace(/\/$/, '') : null;
@@ -414,4 +438,8 @@ export async function loadContent(): Promise<DataResult<ContentData>> {
   const result = await load<ContentData>('/api/v1/content');
   if (result.data?.data_state === 'empty') return { ...result, state: 'empty' };
   return result;
+}
+
+export function loadSettings(): Promise<DataResult<SettingsData>> {
+  return load<SettingsData>('/api/v1/settings');
 }

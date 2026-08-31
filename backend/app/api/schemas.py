@@ -172,6 +172,25 @@ class DashboardResponse(BaseModel):
     automation: AutomationSummary
 
 
+class AssetArchiveStatusResponse(BaseModel):
+    """图片永久归档的安全、只读状态摘要。"""
+
+    status: Literal["NOT_CONFIGURED", "CONFIGURED_UNVERIFIED", "ATTENTION"]
+    message: str
+    storage_configured: bool
+    pending: int = Field(ge=0)
+    active_lease: int = Field(ge=0)
+    failed_retryable: int = Field(ge=0)
+    exhausted: int = Field(ge=0)
+    archived: int = Field(ge=0)
+
+
+class SettingsResponse(BaseModel):
+    """设置页使用的只读摘要；不包含 Secret 或供应商原始错误。"""
+
+    asset_archive: AssetArchiveStatusResponse
+
+
 class TelegramWebhookResponse(BaseModel):
     accepted: bool
     reused: bool

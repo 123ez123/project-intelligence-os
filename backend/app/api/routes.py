@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 from decimal import Decimal
 
@@ -8,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
+    AssetArchiveStatusResponse,
     HealthResponse,
     DashboardResponse,
     EvidenceRead,
@@ -32,6 +34,7 @@ from app.api.schemas import (
     ResearchSummary,
     ReadyResponse,
     ScreeningSummary,
+    SettingsResponse,
     TelegramWebhookResponse,
     L1QueueResponse,
     L2QueueResponse,
@@ -107,6 +110,7 @@ from app.test_lab.l2_service import queue_l2_verification
 from app.test_lab.sandbox import L2GateRejected
 from app.test_lab.service import queue_l1_verification
 from app.users.service import find_owner_by_email
+from app.storage.queries import load_asset_archive_status
 
 
 router = APIRouter()
@@ -248,6 +252,33 @@ def _project_item(view: ProjectView) -> ProjectListItem:
     )
 
 
+def _object_storage_is_configured(settings) -> bool:
+    """只返回配置是否完整，不回传任何配置值或异常原文。"""
+
+    provider = (settings.object_storage_provider or "").strip().lower()
+    if provider not in {"s3", "r2"}:
+        return False
+    required = (
+        settings.object_storage_bucket,
+        settings.object_storage_region,
+        settings.object_storage_access_key_id,
+        settings.object_storage_secret_access_key,
+    )
+    if any(not str(value or "").strip() for value in required):
+        return False
+    if provider == "r2" and not str(settings.object_storage_endpoint_url or "").strip():
+        return False
+    endpoint = str(settings.object_storage_endpoint_url or "").strip()
+    if endpoint:
+        parsed_endpoint = urlsplit(endpoint)
+        if parsed_endpoint.scheme != "https" or not parsed_endpoint.hostname:
+            return False
+    try:
+        return bool(settings.object_storage_allowed_host_list)
+    except ValueError:
+        return False
+
+
 @router.get("/health", response_model=HealthResponse, tags=["system"])
 async def health() -> HealthResponse:
     settings = get_settings()
@@ -332,7 +363,14 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
         owner_id=owner.id,
         daily_budget_cny=Decimal(str(settings.daily_ai_budget_cny)),
     )
-    views, _ = await list_project_views(session, owner_id=owner.id, limit=30)
+    # “今天最值得看”不能重新推荐用户已明确忽略或系统已拒绝的项目。
+    # 在数据库查询阶段排除，避免前 30 条恰好全被排除后得到假空列表。
+    views, _ = await list_project_views(
+        session,
+        owner_id=owner.id,
+        exclude_statuses=(ProjectStatus.IGNORED, ProjectStatus.REJECTED),
+        limit=30,
+    )
     views.sort(
         key=lambda view: (
             view.latest_screening.personal_relevance_score if view.latest_screening else -1,
@@ -422,6 +460,76 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
         ),
         automation=automation,
     )
+
+
+@router.get(
+    "/api/v1/settings/status",
+    response_model=AssetArchiveStatusResponse,
+    tags=["settings"],
+)
+async def get_settings_status(
+    session: AsyncSession = Depends(get_session),
+) -> AssetArchiveStatusResponse:
+    """读取单用户归档摘要；不暴露 URL、Secret 或供应商错误详情。"""
+
+    settings = get_settings()
+    storage_configured = _object_storage_is_configured(settings)
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        return AssetArchiveStatusResponse(
+            status="NOT_CONFIGURED" if not storage_configured else "CONFIGURED_UNVERIFIED",
+            message=(
+                "对象存储尚未配置；新图片暂不能归档，已有永久副本仍保留。"
+                if not storage_configured
+                else "对象存储已配置，但尚未完成真实上传与读取回验。"
+            ),
+            storage_configured=storage_configured,
+            pending=0,
+            active_lease=0,
+            failed_retryable=0,
+            exhausted=0,
+            archived=0,
+        )
+
+    archive_status = await load_asset_archive_status(session, owner_id=owner.id)
+    if not storage_configured:
+        archive_state = "NOT_CONFIGURED"
+        archive_message = "对象存储尚未配置；新图片暂不能归档，已有永久副本仍保留。"
+    elif archive_status.exhausted or archive_status.failed_retryable:
+        archive_state = "ATTENTION"
+        archive_message = "有图片归档失败需要关注；生图成功状态未被覆盖。"
+    elif archive_status.active_lease:
+        archive_state = "CONFIGURED_UNVERIFIED"
+        archive_message = "图片归档正在处理；真实存储能力仍待回验。"
+    elif archive_status.pending:
+        archive_state = "CONFIGURED_UNVERIFIED"
+        archive_message = "有图片等待归档；真实存储能力仍待回验。"
+    else:
+        archive_state = "CONFIGURED_UNVERIFIED"
+        archive_message = "对象存储已配置，但尚未完成真实上传与读取回验。"
+    return AssetArchiveStatusResponse(
+        status=archive_state,
+        message=archive_message,
+        storage_configured=storage_configured,
+        pending=archive_status.pending,
+        active_lease=archive_status.active_lease,
+        failed_retryable=archive_status.failed_retryable,
+        exhausted=archive_status.exhausted,
+        archived=archive_status.archived,
+    )
+
+
+@router.get(
+    "/api/v1/settings",
+    response_model=SettingsResponse,
+    tags=["settings"],
+)
+async def get_settings_workspace(
+    session: AsyncSession = Depends(get_session),
+) -> SettingsResponse:
+    """设置工作台的包裹响应；与 status 端点共享同一真实归档查询。"""
+
+    return SettingsResponse(asset_archive=await get_settings_status(session))
 
 
 @router.get("/api/v1/projects", response_model=ProjectListResponse, tags=["workspace"])

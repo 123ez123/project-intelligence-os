@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 19 已完成。Phase 17/18 的对象存储合同与 Worker 已落地；Phase 19 已补齐证据感知空状态。真实 S3/R2 上传、读取回验、账单和连续生产运行仍未验收。
+当前实现里程碑：Phase 21 已完成。对象存储合同、Worker、证据感知空状态、Settings 归档可观测性和 Dashboard 防回流均已落地；真实 S3/R2 上传、读取回验、账单和连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -38,7 +38,7 @@
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
 | 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过。 |
 | 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测。 |
-| 26 | 核心页面遵守 DESIGN.md | CONTROLLED_VERIFIED | 列表只保留判断字段，详情进 Drawer；空状态区分未配置、失败和真实无数据，每区最多一个下一步入口；前端 Lint/生产构建已通过。 |
+| 26 | 核心页面遵守 DESIGN.md | CONTROLLED_VERIFIED | 列表只保留判断字段，详情进 Drawer；空状态区分真实原因；归档低频信息只进 Settings；已忽略/拒绝项目不进入 Dashboard 今日重点；前端 Lint/生产构建已通过。 |
 
 ## 当前结论
 

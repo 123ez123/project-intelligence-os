@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 19 已完成：Generated Asset 永久归档链路和证据感知空状态均已落地。当前仍没有用户授权的真实对象存储、RunningHub GPU 任务或生产归档验收。
+> Phase 21 已完成：永久归档、证据感知空状态、Settings 可观测性和 Dashboard 信任边界均已落地。当前仍没有用户授权的真实对象存储、RunningHub GPU 任务或生产归档验收。
 
 ## 开始前必读
 
@@ -184,7 +184,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 19 已统一真实空状态和下一步引导；Phase 17/18 已建立对象存储合同、租约、自动归档和补偿入口。
+- 当前：Phase 21 已补齐 Settings 归档状态，并阻止已忽略/拒绝项目回流 Dashboard；Phase 17–19 已完成归档链路和真实空状态。
 - 下一步：按授权补真实存储回验、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。
