@@ -156,7 +156,7 @@ npm run lint
 uv run --project backend pytest backend/tests
 ```
 
-Phase 10 当前验收：后端 103 项测试通过，前端 Lint / 生产构建通过，SQLite fresh 升降级和 PostgreSQL 方言离线 DDL 编译通过。完整边界见 [`docs/PHASE_10_CLOSED_LOOP_REGRESSION.md`](./docs/PHASE_10_CLOSED_LOOP_REGRESSION.md)。真实 PostgreSQL 实例、RunningHub GPU、对象存储和 Docker L2 仍未执行。
+Phase 10/11 当前验收：后端 105 项测试通过（其中 103 项闭环回归、2 项基础设施预检），前端 Lint / 生产构建通过，SQLite fresh 升降级和 PostgreSQL 方言离线 DDL 编译通过。真实 PostgreSQL 实例、RunningHub GPU、对象存储和 Docker L2 仍未执行。
 
 ## 目录说明
 
@@ -175,4 +175,5 @@ ARCHITECTURE.md        系统架构与边界
 
 - 当前：Phase 10 已完成 Discovery → Research → Test → Save → Content → Review 的跨模块回归；真实 GPU、对象存储、LLM 和 Docker L2 仍待补。
 - 下一步：补真实基础设施验收和可选 Scheduler 长时间运行验证，继续保留人工 Ready / Publish 边界。
+- Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前只发现 `psql` 客户端，未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

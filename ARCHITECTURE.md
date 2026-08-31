@@ -416,4 +416,10 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 2. 内容版本更新会阻止旧版本图片申请和付费提交；旧状态不会通过重试绕过版本闸门。
 3. `SUBMIT_UNKNOWN`、`SUBMITTING` 重启残留和取消/完成竞态均保持人工核对或条件更新，不自动重复付费。
 4. UI 继续遵守 **Complex system, simple surface**：主列表保留判断所需字段，详细研究、证据和图片候选按需进入 Drawer / 折叠区域。
-5. 已通过 103 项后端测试、前端 Lint / 生产构建、迁移和静态检查；真实外部 Provider、PostgreSQL、Docker L2、对象存储和长时间 Scheduler 仍未验收。
+5. 已通过 103 项 Phase 10 后端测试、前端 Lint / 生产构建、迁移和静态检查；真实外部 Provider、PostgreSQL、Docker L2、对象存储和长时间 Scheduler 仍未验收。
+
+## 20. Phase 11 Readiness Boundary
+
+1. `phase11-readiness` 只读检查本机 `psql`、Docker、RunningHub 配置和对象存储配置，不打印 Secret，也不发起真实外部请求。
+2. 2026-08-31 实测发现 `psql` 客户端，但没有 Docker/Podman、RunningHub 配置或对象存储；报告为 `NOT_READY`，真实验收保持未执行。Phase 11 预检新增 2 项测试，后端总数为 105 项。
+3. `psql` 客户端存在不代表 PostgreSQL 实例可连接；真实迁移、GPU、L2 和对象存储验收必须在授权和地址/凭据明确后单独执行。

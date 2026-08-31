@@ -34,6 +34,7 @@ from app.test_lab.sandbox import DockerSandboxRunner, L2GateRejected
 from app.content.service import queue_content_draft
 from app.content.worker import process_content_jobs
 from app.assets.worker import process_image_jobs
+from app.infra.readiness import collect_readiness
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,6 +99,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Submit and poll explicitly approved image tasks",
     )
     image_process.add_argument("--limit", type=int, default=10)
+    commands.add_parser(
+        "phase11-readiness",
+        help="只读检查 PostgreSQL、Docker、RunningHub 和对象存储条件，不发起真实调用",
+    )
     return parser
 
 
@@ -563,6 +568,12 @@ async def process_images(limit: int) -> int:
     return 0 if summary.failed == 0 and summary.submit_unknown == 0 else 1
 
 
+async def phase11_readiness() -> int:
+    report = collect_readiness(get_settings())
+    print(json.dumps(report, ensure_ascii=False))
+    return 0 if report["status"] == "READY" else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -593,6 +604,8 @@ async def async_main() -> int:
         return await process_content(args.limit)
     if args.command == "image-process-assets":
         return await process_images(args.limit)
+    if args.command == "phase11-readiness":
+        return await phase11_readiness()
     raise ValueError(f"Unknown command: {args.command}")
 
 

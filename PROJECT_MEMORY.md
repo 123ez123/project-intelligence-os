@@ -109,6 +109,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 8 前端 Lint / 生产构建、SQLite fresh 升降级、带现有 Ready 草稿的 `0008 -> 0009` 回填和 PostgreSQL 方言 646 行离线 DDL 编译已通过；尚未在真实 PostgreSQL 实例执行。
 - Phase 9 后端自动测试、前端 Lint / 生产构建、SQLite fresh 升降级和 PostgreSQL 离线 DDL 已通过；真实 PostgreSQL、RunningHub GPU 和对象存储仍未执行。
 - Phase 10 后端自动测试已增至 103 项；Discovery → Research → Test → Save → Content → Review 的身份、内容版本、图片资产、提交未知、人工核对、取消竞态和 Worker 重启边界已通过受控回归；没有新增自动发布能力。
+- Phase 11 已增加只读 `phase11-readiness` 预检和两项测试；2026-08-31 本机发现 `psql` 客户端，但无 Docker/Podman、RunningHub 配置或对象存储，因此没有发起真实调用。
 
 # 7. Known Issues
 
