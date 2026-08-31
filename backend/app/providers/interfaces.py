@@ -79,3 +79,23 @@ class ImageProvider(Protocol):
     def estimate_cost(self, request: ImageSubmitRequest) -> Decimal: ...
 
     def normalize_error(self, error: Exception) -> str: ...
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    storage_path: str
+    content_sha256: str
+    size_bytes: int
+    content_type: str
+    raw_metadata: dict[str, Any] = field(default_factory=dict)
+
+
+class ObjectStorageProvider(Protocol):
+    async def put_object(
+        self,
+        *,
+        key: str,
+        data: bytes,
+        content_type: str,
+        content_sha256: str,
+    ) -> StoredObject: ...

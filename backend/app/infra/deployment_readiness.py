@@ -39,6 +39,47 @@ def _database_check(settings: Settings) -> DeploymentCheck:
     )
 
 
+def _object_storage_check(settings: Settings) -> DeploymentCheck:
+    """仅检查配置形状，不连接 S3/R2，也不输出任何凭据。"""
+
+    provider = (settings.object_storage_provider or "").strip().lower()
+    endpoint = (settings.object_storage_endpoint_url or "").strip()
+    parsed_endpoint = urlsplit(endpoint) if endpoint else None
+    endpoint_is_secure = not endpoint or (
+        parsed_endpoint is not None
+        and parsed_endpoint.scheme == "https"
+        and bool(parsed_endpoint.hostname)
+    )
+    try:
+        allowed_hosts = settings.object_storage_allowed_host_list
+    except ValueError:
+        allowed_hosts = ()
+    configured = (
+        provider in {"s3", "r2"}
+        and bool((settings.object_storage_bucket or "").strip())
+        and bool((settings.object_storage_region or "").strip())
+        and bool((settings.object_storage_access_key_id or "").strip())
+        and bool((settings.object_storage_secret_access_key or "").strip())
+        and (provider != "r2" or bool(endpoint))
+        and endpoint_is_secure
+        and bool(allowed_hosts)
+    )
+    if configured:
+        detail = "S3/R2 凭据、端点和临时结果域名白名单已设置（值不输出）"
+    elif not provider:
+        detail = "未配置对象存储 Provider；成功图片不会伪装成永久副本"
+    elif not allowed_hosts:
+        detail = "缺少临时图片结果的 HTTPS 域名白名单；归档下载将被拒绝"
+    else:
+        detail = "对象存储配置不完整或端点不是 HTTPS；不会发起归档上传"
+    return DeploymentCheck(
+        key="object_storage",
+        ready=configured,
+        required_for_core=False,
+        detail=detail,
+    )
+
+
 def collect_deployment_readiness(settings: Settings) -> dict[str, Any]:
     """只读检查真实部署条件；不连接数据库，不打印任何 Secret。"""
 
@@ -132,12 +173,7 @@ def collect_deployment_readiness(settings: Settings) -> dict[str, Any]:
             required_for_core=False,
             detail="Docker L2 与固定 Python 镜像已配置" if docker_ready else "Docker L2 条件仍不完整",
         ),
-        DeploymentCheck(
-            key="object_storage",
-            ready=False,
-            required_for_core=False,
-            detail="当前没有对象存储 Provider，图片永久副本仍待实现",
-        ),
+        _object_storage_check(settings),
     ]
     core_ready = all(item.ready for item in checks if item.required_for_core)
     return {

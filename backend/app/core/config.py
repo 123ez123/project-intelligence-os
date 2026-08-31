@@ -96,6 +96,21 @@ class Settings(BaseSettings):
     runninghub_poll_max_retries: int = Field(default=1, ge=0, le=3)
     runninghub_max_images_per_content: int = Field(default=2, ge=1, le=2)
 
+    # 对象存储只负责永久副本；没有完整配置时，工厂必须拒绝创建 Provider。
+    # endpoint_url 既可指 AWS S3，也可指 Cloudflare R2 的 S3 兼容端点。
+    object_storage_provider: str | None = None
+    object_storage_bucket: str | None = None
+    # AWS S3 通常是 us-east-1 等明确区域；R2 可填写 auto，但也必须显式设置。
+    object_storage_region: str | None = None
+    object_storage_endpoint_url: str | None = None
+    object_storage_access_key_id: str | None = None
+    object_storage_secret_access_key: str | None = None
+    object_storage_expected_bucket_owner: str | None = None
+    # 这是“临时结果 URL”的来源白名单，不是浏览器 CORS 白名单。
+    object_storage_allowed_hosts: str = ""
+    object_storage_max_object_bytes: int = Field(default=10_000_000, ge=1024, le=100_000_000)
+    object_storage_request_timeout_seconds: int = Field(default=30, ge=1, le=180)
+
     telegram_bot_token: str | None = None
     telegram_allowed_chat_id: str | None = None
     telegram_webhook_secret: str | None = None
@@ -125,6 +140,27 @@ class Settings(BaseSettings):
     @property
     def reddit_subreddit_list(self) -> tuple[str, ...]:
         return tuple(value.strip() for value in self.reddit_subreddits.split(",") if value.strip())
+
+    @property
+    def object_storage_allowed_host_list(self) -> tuple[str, ...]:
+        """返回规范化域名列表；空列表意味着拒绝所有外部图片下载。
+
+        白名单只接受裸域名，避免把 URL、路径或通配符误当成安全边界。
+        """
+
+        hosts = tuple(
+            value.strip().lower()
+            for value in self.object_storage_allowed_hosts.split(",")
+            if value.strip()
+        )
+        invalid = [
+            value
+            for value in hosts
+            if any(char in value for char in ("://", "/", "\\", "*", "@", "?", "#", ":"))
+        ]
+        if invalid:
+            raise ValueError("OBJECT_STORAGE_ALLOWED_HOSTS must contain bare hostnames only")
+        return hosts
 
 
 @lru_cache

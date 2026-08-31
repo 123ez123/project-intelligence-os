@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
+import httpx
 from sqlalchemy import select
 
 from app.core.config import get_settings
@@ -22,6 +23,7 @@ from app.providers.factory import (
     ProviderConfigurationError,
     create_image_provider,
     create_llm_provider,
+    create_object_storage_provider,
 )
 from app.telegram_bot.digest import ensure_daily_digest
 from app.telegram_bot.dispatcher import dispatch_pending_outbox
@@ -35,6 +37,7 @@ from app.test_lab.sandbox import DockerSandboxRunner, L2GateRejected
 from app.content.service import queue_content_draft
 from app.content.worker import process_content_jobs
 from app.assets.worker import process_image_jobs
+from app.storage.service import process_pending_asset_archives
 from app.infra.readiness import collect_readiness
 from app.infra.deployment_readiness import collect_deployment_readiness
 from app.discovery.worker import process_discovery_jobs
@@ -109,6 +112,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Submit and poll explicitly approved image tasks",
     )
     image_process.add_argument("--limit", type=int, default=10)
+    archive_assets = commands.add_parser(
+        "archive-assets",
+        help="将已成功生成的图片从临时 URL 归档到 S3/R2 永久存储",
+    )
+    archive_assets.add_argument("--limit", type=int, default=10)
     commands.add_parser(
         "phase11-readiness",
         help="只读检查 PostgreSQL、Docker、RunningHub 和对象存储条件，不发起真实调用",
@@ -576,20 +584,77 @@ async def process_images(limit: int) -> int:
         raise ValueError("--limit must be between 1 and 20")
     settings = get_settings()
     provider = create_image_provider(settings)
+    storage = None
+    storage_client = None
     try:
+        # 对象存储完全未启用时保持原有图片 Worker 行为；一旦显式填写 Provider，
+        # 其余配置必须完整，否则应安全失败，不能悄悄跳过永久归档。
+        if settings.object_storage_provider:
+            storage = create_object_storage_provider(settings)
+            storage_client = httpx.AsyncClient(
+                timeout=settings.object_storage_request_timeout_seconds,
+                follow_redirects=False,
+            )
         async with SessionFactory() as session:
             summary = await process_image_jobs(
                 session,
                 provider=provider,
                 timeout_seconds=settings.runninghub_request_timeout_seconds,
                 limit=limit,
+                storage=storage,
+                client=storage_client,
+                allowed_hosts=settings.object_storage_allowed_host_list,
+                max_bytes=settings.object_storage_max_object_bytes,
             )
     finally:
+        if storage_client is not None:
+            await storage_client.aclose()
         close = getattr(provider, "close", None)
         if close is not None:
             await close()
     print(json.dumps(summary.__dict__, ensure_ascii=False))
-    return 0 if summary.failed == 0 and summary.submit_unknown == 0 else 1
+    return 0 if (
+        summary.failed == 0
+        and summary.submit_unknown == 0
+        and summary.archive_failed == 0
+    ) else 1
+
+
+async def archive_assets(limit: int) -> int:
+    """处理成功图片的永久归档；无白名单或存储配置时不发起网络请求。"""
+
+    if not 1 <= limit <= 100:
+        raise ValueError("--limit must be between 1 and 100")
+    settings = get_settings()
+    allowed_hosts = settings.object_storage_allowed_host_list
+    if not allowed_hosts:
+        raise ProviderConfigurationError(
+            "OBJECT_STORAGE_ALLOWED_HOSTS is not configured; refusing all image downloads"
+        )
+    storage = create_object_storage_provider(settings)
+    try:
+        async with httpx.AsyncClient(
+            timeout=settings.object_storage_request_timeout_seconds,
+            follow_redirects=False,
+        ) as client:
+            async with SessionFactory() as session:
+                summary = await process_pending_asset_archives(
+                    session,
+                    storage=storage,
+                    allowed_hosts=allowed_hosts,
+                    max_bytes=settings.object_storage_max_object_bytes,
+                    client=client,
+                    limit=limit,
+                )
+    finally:
+        # boto3 当前是同步客户端；若未来适配器提供异步 close，也尽量安全释放。
+        close = getattr(storage, "close", None)
+        if close is not None:
+            result = close()
+            if hasattr(result, "__await__"):
+                await result
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
 
 
 async def phase11_readiness() -> int:
@@ -723,6 +788,8 @@ async def async_main() -> int:
         return await process_content(args.limit)
     if args.command == "image-process-assets":
         return await process_images(args.limit)
+    if args.command == "archive-assets":
+        return await archive_assets(args.limit)
     if args.command == "phase11-readiness":
         return await phase11_readiness()
     if args.command == "deployment-readiness":

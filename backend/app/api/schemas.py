@@ -463,7 +463,14 @@ class GeneratedAssetRead(BaseModel):
     prompt: str
     status: GeneratedAssetStatus
     result_url: str | None
+    # result_url 只是供应商临时结果线索；以下字段只在成功复制到自有存储后出现。
     storage_path: str | None
+    storage_attempt_count: int
+    storage_error_code: str | None
+    storage_error_message: str | None
+    content_sha256: str | None
+    content_type: str | None
+    size_bytes: int | None
     estimated_cost_cny: Decimal
     actual_cost_cny: Decimal | None
     error_code: str | None

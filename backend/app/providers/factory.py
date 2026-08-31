@@ -1,9 +1,11 @@
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from app.core.config import Settings
 from app.providers.interfaces import ImageProvider, LLMProvider
 from app.providers.openai_responses import OpenAIResponsesProvider
 from app.providers.runninghub import RunningHubProvider
+from app.storage.s3 import S3ObjectStorageProvider
 
 
 class ProviderConfigurationError(ValueError):
@@ -70,4 +72,60 @@ def create_image_provider(settings: Settings) -> ImageProvider:
         estimated_cost_cny=Decimal(str(settings.runninghub_estimated_cost_cny)),
         timeout_seconds=settings.runninghub_request_timeout_seconds,
         poll_max_retries=settings.runninghub_poll_max_retries,
+    )
+
+
+def create_object_storage_provider(settings: Settings) -> S3ObjectStorageProvider:
+    """创建 S3/R2 永久存储 Provider；配置不完整时直接失败。
+
+    这里不能返回“本地假存储”或把临时 URL 当成成功。图片归档是证据链的一部分，
+    因此任何缺失凭据都必须在真正下载/上传前暴露为配置错误。
+    """
+
+    provider_name = (settings.object_storage_provider or "").strip().lower()
+    if not provider_name:
+        raise ProviderConfigurationError("OBJECT_STORAGE_PROVIDER is not configured")
+    if provider_name not in {"s3", "r2"}:
+        raise ProviderConfigurationError(
+            f"Provider '{settings.object_storage_provider}' is not implemented; supported now: s3, r2"
+        )
+
+    missing = [
+        name
+        for name, value in (
+            ("OBJECT_STORAGE_BUCKET", settings.object_storage_bucket),
+            ("OBJECT_STORAGE_REGION", settings.object_storage_region),
+            ("OBJECT_STORAGE_ACCESS_KEY_ID", settings.object_storage_access_key_id),
+            ("OBJECT_STORAGE_SECRET_ACCESS_KEY", settings.object_storage_secret_access_key),
+        )
+        if not str(value or "").strip()
+    ]
+    # R2 没有 AWS 默认端点，必须显式指定账户的 S3 兼容 URL。
+    if provider_name == "r2" and not str(settings.object_storage_endpoint_url or "").strip():
+        missing.append("OBJECT_STORAGE_ENDPOINT_URL")
+    endpoint = str(settings.object_storage_endpoint_url or "").strip()
+    if endpoint:
+        parsed_endpoint = urlsplit(endpoint)
+        if parsed_endpoint.scheme != "https" or not parsed_endpoint.hostname:
+            raise ProviderConfigurationError(
+                "OBJECT_STORAGE_ENDPOINT_URL must be an HTTPS URL"
+            )
+    try:
+        allowed_hosts = settings.object_storage_allowed_host_list
+    except ValueError as exc:
+        raise ProviderConfigurationError(str(exc)) from exc
+    if not allowed_hosts:
+        missing.append("OBJECT_STORAGE_ALLOWED_HOSTS")
+    if missing:
+        raise ProviderConfigurationError(
+            f"Object storage is not configured: {', '.join(missing)}"
+        )
+
+    return S3ObjectStorageProvider(
+        bucket=settings.object_storage_bucket.strip(),
+        region=settings.object_storage_region.strip(),
+        endpoint_url=(settings.object_storage_endpoint_url or "").strip() or None,
+        access_key_id=settings.object_storage_access_key_id.strip(),
+        secret_access_key=settings.object_storage_secret_access_key.strip(),
+        expected_bucket_owner=(settings.object_storage_expected_bucket_owner or "").strip() or None,
     )

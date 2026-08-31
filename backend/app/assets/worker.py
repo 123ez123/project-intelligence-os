@@ -1,13 +1,15 @@
 from dataclasses import dataclass
 from datetime import timedelta
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assets.service import poll_asset, submit_approved_asset, utc_now
 from app.core.enums import GeneratedAssetStatus, JobStatus
 from app.db.models import GeneratedAsset, SystemJob
-from app.providers.interfaces import ImageProvider
+from app.providers.interfaces import ImageProvider, ObjectStorageProvider
+from app.storage.service import process_pending_asset_archives
 
 
 @dataclass(frozen=True)
@@ -17,6 +19,10 @@ class ImageWorkerSummary:
     succeeded: int = 0
     failed: int = 0
     submit_unknown: int = 0
+    # 归档是图片成功后的独立步骤，因此单独统计，避免运维把归档失败
+    # 误读为 RunningHub 生图失败。
+    archived: int = 0
+    archive_failed: int = 0
 
 
 async def process_image_jobs(
@@ -26,6 +32,10 @@ async def process_image_jobs(
     timeout_seconds: int,
     limit: int = 10,
     stale_submit_seconds: int = 900,
+    storage: ObjectStorageProvider | None = None,
+    client: httpx.AsyncClient | None = None,
+    allowed_hosts: tuple[str, ...] = (),
+    max_bytes: int = 10_000_000,
 ) -> ImageWorkerSummary:
     """执行一小批生图任务，方便 Scheduler 周期调用。
 
@@ -51,6 +61,7 @@ async def process_image_jobs(
         )
     )
     submitted = polled = succeeded = failed = submit_unknown = 0
+    archived = archive_failed = 0
     stale_before = utc_now() - timedelta(seconds=stale_submit_seconds)
     for asset in assets:
         if asset.status == GeneratedAssetStatus.SUBMITTING:
@@ -101,10 +112,35 @@ async def process_image_jobs(
             failed += 1
             await session.rollback()
 
+    # 对象存储是可选能力：未配置时完全跳过，不创建 HTTP 客户端，也不改变
+    # 现有图片 Worker 的状态和计数。配置完整时，归档服务自己通过数据库
+    # 条件更新原子领取尝试，避免多个 Worker 重复下载/上传同一张图片。
+    # 归档属于成功图片的后处理；任何归档异常都不能把 SUCCEEDED 改成 FAILED。
+    if storage is not None and client is not None and allowed_hosts:
+        try:
+            archive_summary = await process_pending_asset_archives(
+                session,
+                storage=storage,
+                allowed_hosts=allowed_hosts,
+                max_bytes=max_bytes,
+                client=client,
+                limit=limit,
+            )
+            archived = archive_summary.archived
+            archive_failed = archive_summary.failed
+        except Exception:
+            # 归档查询/外部客户端异常也只能反映在归档观察指标中；不能覆盖
+            # 前面已经完成的生图结果。单个资产级异常通常已由 storage service
+            # 收敛并计数，这里只兜底记录一次批处理级失败。
+            await session.rollback()
+            archive_failed = 1
+
     return ImageWorkerSummary(
         submitted=submitted,
         polled=polled,
         succeeded=succeeded,
         failed=failed,
         submit_unknown=submit_unknown,
+        archived=archived,
+        archive_failed=archive_failed,
     )

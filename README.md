@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 9 已实现：RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和状态/成本追踪已建立。当前没有真实 RunningHub Key、真实 GPU 任务或永久对象存储副本。
+> Phase 17 已补齐 Generated Asset 的对象存储合同、永久副本完整性字段和详情 API 输出。当前仍没有用户授权的真实对象存储、RunningHub GPU 任务或生产归档验收。
 
 ## 开始前必读
 
@@ -42,8 +42,9 @@
 - Ready 决定绑定具体版本；编辑 Ready 草稿会回到 Draft，`PUBLISHED` 内容不允许直接编辑。
 - RunningHub 图片请求只在草稿 Drawer 内渐进展开；每个内容版本最多 2 次尝试，GPU 自动预算为 ¥0，批准前不调用 Provider。
 - 结果状态、完整结果数组、费用元数据和未知提交状态均可追踪；评分卡和数据卡仍由 HTML/React 生成。
+- Generated Asset 详情现在同时记录永久副本路径、归档尝试/失败信息、内容 SHA-256、MIME 类型和大小；临时 `result_url` 不会被冒充为永久证据。
 
-还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、对象存储永久归档、未配置 OAuth 的 Reddit 真实采集、3–7 天 Scheduler 连续运行证据、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试和自动发布。
+还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、对象存储真实上传/回验、未配置 OAuth 的 Reddit 真实采集、3–7 天 Scheduler 连续运行证据、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试和自动发布。
 
 ## 环境需求
 
@@ -130,6 +131,8 @@ Content Worker 会生成草稿、单独检查事实与 AI 味，必要时只返�
 
 图片请求在草稿详情的“AI 图片候选”折叠区完成；先保存待批准请求，再由用户明确批准 GPU 任务。异步 Worker 命令为 `image-process-assets --limit 10`，完整边界见 [`docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md`](./docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md)。
 
+图片成功后，永久归档使用可替换的 `ObjectStorageProvider`；详情中的 `storage_path` 只有复制并校验 SHA-256 成功后才填写。对象存储合同、失败边界和真实验收限制见 [`docs/PHASE_17_OBJECT_STORAGE.md`](./docs/PHASE_17_OBJECT_STORAGE.md)。
+
 ## 启动
 
 终端 1：
@@ -181,7 +184,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 16 已完成真实部署条件预检，明确当前环境尚不可启动生产连续运行。
-- 下一步：先实现对象存储 Provider 与图片永久副本合同，再按授权补真实存储、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
+- 当前：Phase 17 已建立对象存储 Provider 合同与 Generated Asset 永久副本详情字段；真实存储上传和生产连续运行仍未验收。
+- 下一步：按授权补真实存储回验、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

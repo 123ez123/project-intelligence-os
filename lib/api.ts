@@ -311,6 +311,13 @@ export type GeneratedAsset = {
     | 'CANCELLED';
   result_url: string | null;
   storage_path: string | null;
+  /** 永久副本的尝试次数；临时供应商 URL 不算永久存储。 */
+  storage_attempt_count: number;
+  storage_error_code: string | null;
+  storage_error_message: string | null;
+  content_sha256: string | null;
+  content_type: string | null;
+  size_bytes: number | null;
   estimated_cost_cny: string;
   actual_cost_cny: string | null;
   error_code: string | null;

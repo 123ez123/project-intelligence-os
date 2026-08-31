@@ -874,6 +874,13 @@ class GeneratedAsset(IdMixin, TimestampMixin, Base):
     )
     result_url: Mapped[str | None] = mapped_column(String(4096))
     storage_path: Mapped[str | None] = mapped_column(String(2048))
+    storage_attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    storage_error_code: Mapped[str | None] = mapped_column(String(120))
+    storage_error_message: Mapped[str | None] = mapped_column(Text)
+    storage_lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
+    content_type: Mapped[str | None] = mapped_column(String(120))
+    size_bytes: Mapped[int | None] = mapped_column(Integer)
     result_data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     estimated_cost_cny: Mapped[Decimal] = mapped_column(
         Numeric(12, 4), default=Decimal("0"), nullable=False
