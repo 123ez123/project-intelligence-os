@@ -11,7 +11,7 @@
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
-| 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | Phase 12 持久化 Scheduler、重启补跑和常驻入口已实现；仍需 3–7 天连续运行记录。 |
+| 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | 持久化 Scheduler、重启补跑、单实例心跳和常驻入口已实现并完成短运行；仍需生产环境 3–7 天记录。 |
 | 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
 | 3 | 同一项目正确去重 | CONTROLLED_VERIFIED | GitHub repo URL 跨 HN/Reddit 合并测试通过，原帖仍作为独立 Source/Mention 保存。 |
 | 4 | 程序规则先过滤 | CONTROLLED_VERIFIED | 规则在持久化/AI 前执行，被过滤 Candidate 和原因仍保存。 |
@@ -34,7 +34,7 @@
 | 21 | GPU / 昂贵任务需批准 | CONTROLLED_VERIFIED | GPU 自动预算 ¥0，图片请求先 `WAITING_APPROVAL`。 |
 | 22 | 高风险代码不因高分直接执行 | CONTROLLED_VERIFIED | Security Policy 高于评分，L2 三道闸门测试通过。 |
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
-| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标与错过周期单次补跑测试通过。 |
+| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过。 |
 | 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测。 |
 | 26 | 核心页面遵守 DESIGN.md | CONTROLLED_VERIFIED | 列表只保留判断字段，详情进 Drawer；Dashboard 只补一行自动采集结论，Lint/构建待本阶段最终复验。 |
 

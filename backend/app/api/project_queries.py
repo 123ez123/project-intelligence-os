@@ -17,6 +17,7 @@ from app.db.models import (
     ResearchEvidence,
     ResearchReport,
     ScheduledTask,
+    SchedulerRuntime,
     SystemJob,
     TestRun,
 )
@@ -197,6 +198,9 @@ async def dashboard_counts(
         .order_by(SystemJob.created_at.desc())
         .limit(1)
     )
+    scheduler_runtime = await session.scalar(
+        select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner_id)
+    )
     daily_cost = await get_daily_committed_cost(session, user_id=owner_id, now=now)
     return {
         "discovered_today": discovered_today,
@@ -208,6 +212,7 @@ async def dashboard_counts(
         "latest_job": latest_job,
         "scheduled_tasks": scheduled_tasks,
         "latest_discovery_job": latest_discovery_job,
+        "scheduler_runtime": scheduler_runtime,
     }
 
 

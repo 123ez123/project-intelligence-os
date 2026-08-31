@@ -63,7 +63,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 14（真实公开发现试航与单用户私有 API 边界已完成；连续运行和真实基础设施验收待补）**
+**当前实现里程碑：Phase 15（私有 API、双进程部署契约和 Scheduler 持久心跳已完成；连续运行和真实基础设施验收待补）**
 
 完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重和数据库持久化 Scheduler。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、对象存储永久副本或真实 Docker L2；下一重点是连续运行证据与具备条件后的真实基础设施验收。
 
@@ -114,6 +114,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 12 后端自动测试增至 111 项；26 项验收已逐条建立证据矩阵，不把模拟 Provider 测试冒充真实外部验收。
 - Phase 13 已用一次性数据库真实只读试航：GitHub/HN 成功、Reddit 未配置时单独失败；真实 HN 错杀样本推动相关词和社区高互动边界修正。
 - Phase 14 已增加生产 API fail-closed Bearer、Sites 同源服务端代理和 Telegram webhook 独立验签边界；后端测试总数增至 115 项。
+- Phase 15 已增加 Scheduler 单实例租约、持久心跳、优雅停止和 Dashboard runner state；真实受控运行验证了双实例拒绝与停止落库，后端测试总数增至 117 项。
 
 # 7. Known Issues
 
@@ -138,11 +139,11 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 8. Next Milestone
 
-**Phase 15：运行部署契约与连续稳定性准备**
+**Phase 16：真实部署条件清单与连续运行启动**
 
-1. 建立可复制的 API + Scheduler 进程部署契约、健康/重启策略和连续运行检查，不在开发进程里假装生产常驻。
-2. 保持 Sites 前端私有，不自动创建或提交真实 Secret。
-3. 继续保留 3–7 天 Scheduler 稳定性、PostgreSQL、Docker L2、RunningHub 和对象存储真实验收缺口。
+1. 把 PostgreSQL、API 域名、API Token 和进程托管条件整理成可执行预检；条件不足时明确阻塞项。
+2. 条件具备后启动 3–7 天连续运行记录，不自动创建真实 Secret 或外部账号。
+3. 继续保留 Docker L2、RunningHub、对象存储与真实付费 Provider 的人工授权边界。
 
 26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，三来源自动发现见 `docs/PHASE_12_DISCOVERY_AUTOMATION.md`。下一步先取得低风险真实运行证据，再按环境条件补 PostgreSQL、Docker L2、RunningHub GPU 和对象存储验收。
 
@@ -163,6 +164,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 13：真实运行试航、积压/异常可观测性和 3–7 天稳定性证据。
 - Phase 14：单用户 API 访问密钥和公网暴露边界，不做公开账号系统。
 - Phase 15：API/Scheduler 部署契约、健康/重启策略与连续运行准备。
+- Phase 16：真实部署预检和 3–7 天连续运行启动（按环境条件执行）。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope

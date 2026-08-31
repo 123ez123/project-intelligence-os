@@ -38,6 +38,12 @@ from app.assets.worker import process_image_jobs
 from app.infra.readiness import collect_readiness
 from app.discovery.worker import process_discovery_jobs
 from app.scheduler.service import ensure_discovery_schedules, enqueue_due_schedules
+from app.scheduler.runtime import (
+    SchedulerAlreadyRunning,
+    claim_scheduler_runtime,
+    heartbeat_scheduler_runtime,
+    stop_scheduler_runtime,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -587,7 +593,7 @@ async def phase11_readiness() -> int:
     return 0 if report["status"] == "READY" else 1
 
 
-async def scheduler_tick(*, process_limit: int, process_jobs: bool = True) -> int:
+async def _run_scheduler_cycle(*, process_limit: int, process_jobs: bool = True) -> tuple[dict, int]:
     if not 1 <= process_limit <= 100:
         raise ValueError("--process-limit must be between 1 and 100")
     settings = get_settings()
@@ -610,20 +616,38 @@ async def scheduler_tick(*, process_limit: int, process_jobs: bool = True) -> in
                 settings=settings,
                 limit=process_limit,
             )
-    print(
-        json.dumps(
-            {
-                "scheduler": tick.__dict__,
-                "worker": worker.__dict__ if worker is not None else None,
-            },
-            ensure_ascii=False,
-        )
+    summary = {
+        "scheduler": tick.__dict__,
+        "worker": worker.__dict__ if worker is not None else None,
+    }
+    return summary, 0 if tick.failed_count == 0 else 1
+
+
+async def scheduler_tick(*, process_limit: int, process_jobs: bool = True) -> int:
+    summary, exit_code = await _run_scheduler_cycle(
+        process_limit=process_limit,
+        process_jobs=process_jobs,
     )
-    return 0 if tick.failed_count == 0 else 1
+    print(json.dumps(summary, ensure_ascii=False))
+    return exit_code
 
 
 async def scheduler_serve(*, process_limit: int) -> int:
     settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    instance_id = str(uuid4())
+    try:
+        async with SessionFactory() as session:
+            await claim_scheduler_runtime(
+                session,
+                owner_id=owner.id,
+                instance_id=instance_id,
+                stale_after_seconds=max(30, settings.scheduler_poll_seconds * 3),
+            )
+    except SchedulerAlreadyRunning as exc:
+        print(json.dumps({"status": "ALREADY_RUNNING", "error": str(exc)}, ensure_ascii=False))
+        return 2
+
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
     for signame in (signal.SIGINT, signal.SIGTERM):
@@ -631,12 +655,30 @@ async def scheduler_serve(*, process_limit: int) -> int:
             loop.add_signal_handler(signame, stop_event.set)
         except NotImplementedError:
             pass
-    while not stop_event.is_set():
-        await scheduler_tick(process_limit=process_limit)
-        try:
-            await asyncio.wait_for(stop_event.wait(), timeout=settings.scheduler_poll_seconds)
-        except asyncio.TimeoutError:
-            continue
+    try:
+        while not stop_event.is_set():
+            summary, _ = await _run_scheduler_cycle(process_limit=process_limit)
+            print(json.dumps(summary, ensure_ascii=False))
+            async with SessionFactory() as session:
+                heartbeat_ok = await heartbeat_scheduler_runtime(
+                    session,
+                    owner_id=owner.id,
+                    instance_id=instance_id,
+                    summary=summary,
+                )
+            if not heartbeat_ok:
+                raise SchedulerAlreadyRunning("Scheduler runtime lease was lost")
+            try:
+                await asyncio.wait_for(stop_event.wait(), timeout=settings.scheduler_poll_seconds)
+            except asyncio.TimeoutError:
+                continue
+    finally:
+        async with SessionFactory() as session:
+            await stop_scheduler_runtime(
+                session,
+                owner_id=owner.id,
+                instance_id=instance_id,
+            )
     return 0
 
 

@@ -86,6 +86,7 @@ export type DashboardData = {
     last_run_at: string | null;
     next_run_at: string | null;
     message: string;
+    runner_state: 'NOT_STARTED' | 'RUNNING' | 'STOPPED' | 'STALE';
   };
 };
 

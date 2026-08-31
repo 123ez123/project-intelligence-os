@@ -267,6 +267,7 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 | --- | --- | --- |
 | `generated_assets` | 绑定草稿具体版本的图片尝试、Provider 任务、结果、成本和状态 | owner + request_id、job_id、provider + task_id 唯一；每版本最多 2 次由服务层保证 |
 | `scheduled_tasks` | 保存三个发现源的调度游标、参数、lease 和最近错误 | owner + task_key 唯一；重启补一个周期后推进到未来 |
+| `scheduler_runtimes` | 常驻 Scheduler 单实例租约、心跳、停止状态与最近摘要 | owner 唯一；新鲜心跳拒绝第二实例 |
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
@@ -317,6 +318,7 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 | 13 | 真实运行试航 | GitHub/HN 真实只读运行、积压/异常摘要、3–7 天稳定性证据 |
 | 14 | 单用户 API 访问边界 | 私有工作台鉴权、健康检查和 Telegram webhook 最小暴露 |
 | 15 | 运行部署契约 | API/Scheduler 双进程、健康检查、重启策略和连续运行准备 |
+| 16 | 真实部署预检 | PostgreSQL/API/Secret/进程托管条件检查与连续运行启动 |
 
 ## 8. Main Risks
 
@@ -450,3 +452,10 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 2. Sites SSR 直接读 API，浏览器写操作经同源服务端代理；`API_BASE_URL` 和 `API_ACCESS_TOKEN` 都不使用 `NEXT_PUBLIC_` 前缀。
 3. `/health`、`/ready` 和 Telegram webhook 采用各自最小暴露边界；Webhook 不依赖工作台 Bearer，避免破坏 Telegram 官方投递。
 4. 该边界不是公开登录或 RBAC；单用户 V0.1 不扩建账号系统。
+
+## 24. Phase 15 Runtime Contract Boundary
+
+1. API 与 Scheduler 是两个独立进程，共用数据库；Sites 只运行前端，不能代替 Python Worker。
+2. Scheduler runtime 以数据库心跳证明存活，新鲜租约拒绝第二实例，过期租约允许接管，优雅退出写 `stopped_at`。
+3. Dashboard 从真实心跳区分 `RUNNING / STOPPED / STALE / NOT_STARTED`，不以“曾经成功过一个 Job”冒充正在常驻。
+4. 真实受控短运行验证了心跳、双实例拒绝和优雅停止；3–7 天生产稳定性仍待外部运行条件具备。

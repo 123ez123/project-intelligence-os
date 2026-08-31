@@ -155,6 +155,7 @@ class AutomationSummary(BaseModel):
     last_run_at: datetime | None
     next_run_at: datetime | None
     message: str
+    runner_state: Literal["NOT_STARTED", "RUNNING", "STOPPED", "STALE"]
 
 
 class DashboardResponse(BaseModel):

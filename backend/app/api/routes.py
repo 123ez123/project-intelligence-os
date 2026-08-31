@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta, timezone
 
 from decimal import Decimal
 
@@ -322,6 +323,7 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
                 last_run_at=None,
                 next_run_at=None,
                 message="自动采集尚未启动",
+                runner_state="NOT_STARTED",
             ),
         )
 
@@ -341,6 +343,22 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
     latest_job = counts["latest_job"]
     scheduled_tasks = counts["scheduled_tasks"]
     latest_discovery_job = counts["latest_discovery_job"]
+    scheduler_runtime = counts["scheduler_runtime"]
+    if scheduler_runtime is None:
+        runner_state = "NOT_STARTED"
+    elif scheduler_runtime.stopped_at is not None:
+        runner_state = "STOPPED"
+    else:
+        heartbeat = scheduler_runtime.last_heartbeat_at
+        if heartbeat.tzinfo is None:
+            heartbeat = heartbeat.replace(tzinfo=timezone.utc)
+        runner_state = (
+            "RUNNING"
+            if heartbeat
+            >= datetime.now(timezone.utc)
+            - timedelta(seconds=settings.scheduler_poll_seconds * 3)
+            else "STALE"
+        )
     if not scheduled_tasks:
         automation = AutomationSummary(
             status="NOT_STARTED",
@@ -348,6 +366,7 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
             last_run_at=None,
             next_run_at=None,
             message="自动采集尚未启动",
+            runner_state=runner_state,
         )
     elif latest_discovery_job is None:
         automation = AutomationSummary(
@@ -355,16 +374,31 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
             source_count=len(scheduled_tasks),
             last_run_at=None,
             next_run_at=scheduled_tasks[0].next_run_at,
-            message="三个来源已排程，等待首次采集",
+            message=(
+                "三个来源已排程，等待首次采集"
+                if runner_state == "RUNNING"
+                else "已排程，常驻采集尚未运行"
+            ),
+            runner_state=runner_state,
         )
     else:
-        needs_attention = latest_discovery_job.status == JobStatus.FAILED
+        needs_attention = (
+            latest_discovery_job.status == JobStatus.FAILED
+            or runner_state != "RUNNING"
+        )
         automation = AutomationSummary(
             status="ATTENTION" if needs_attention else "HEALTHY",
             source_count=len(scheduled_tasks),
             last_run_at=latest_discovery_job.completed_at or latest_discovery_job.started_at,
             next_run_at=scheduled_tasks[0].next_run_at,
-            message="最近一次采集异常，需要查看" if needs_attention else "自动采集运行正常",
+            message=(
+                "最近一次采集异常，需要查看"
+                if latest_discovery_job.status == JobStatus.FAILED
+                else "常驻采集未运行，需要启动"
+                if runner_state != "RUNNING"
+                else "自动采集运行正常"
+            ),
+            runner_state=runner_state,
         )
     return DashboardResponse(
         data_state="ready" if views else "empty",

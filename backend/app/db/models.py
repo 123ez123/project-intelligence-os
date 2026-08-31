@@ -243,6 +243,22 @@ class ScheduledTask(IdMixin, TimestampMixin, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
 
 
+class SchedulerRuntime(IdMixin, TimestampMixin, Base):
+    """常驻 Scheduler 的单实例租约和心跳，不把一次 tick 冒充长期运行。"""
+
+    __tablename__ = "scheduler_runtimes"
+    __table_args__ = (UniqueConstraint("owner_id", name="uq_scheduler_runtimes_owner"),)
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    instance_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_summary: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
 class ProjectScreening(IdMixin, Base):
     __tablename__ = "project_screenings"
     __table_args__ = (
