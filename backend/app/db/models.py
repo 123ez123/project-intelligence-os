@@ -25,6 +25,9 @@ from app.core.enums import (
     EvidenceType,
     JobStatus,
     JobType,
+    PersonaExampleType,
+    PersonaSuggestionStatus,
+    PersonaSuggestionTarget,
     ProjectStatus,
     ScreeningDecision,
     SecurityDecision,
@@ -537,3 +540,94 @@ class ClaimVerification(IdMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     test_run: Mapped[TestRun] = relationship(back_populates="claim_verifications")
+
+
+class PersonaProfile(IdMixin, TimestampMixin, Base):
+    __tablename__ = "persona_profiles"
+    __table_args__ = (UniqueConstraint("owner_id", name="uq_persona_profiles_owner"),)
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    long_term_persona: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    style_memory: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    recent_taste: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+
+
+class VoicePreference(IdMixin, TimestampMixin, Base):
+    __tablename__ = "voice_preferences"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "preference_key", name="uq_voice_preferences_owner_key"),
+        Index("idx_voice_preferences_owner_category", "owner_id", "category"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    preference_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class ContentRule(IdMixin, TimestampMixin, Base):
+    __tablename__ = "content_rules"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "rule_key", name="uq_content_rules_owner_key"),
+        Index("idx_content_rules_owner_order", "owner_id", "sort_order"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    rule_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    statement: Mapped[str] = mapped_column(Text, nullable=False)
+    is_hard_rule: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+
+class PersonaExample(IdMixin, TimestampMixin, Base):
+    __tablename__ = "persona_examples"
+    __table_args__ = (
+        Index("idx_persona_examples_owner_type_created", "owner_id", "example_type", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    example_type: Mapped[PersonaExampleType] = mapped_column(
+        enum_column(PersonaExampleType, "persona_example_type"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    topics: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(String(2048))
+    note: Mapped[str | None] = mapped_column(Text)
+
+
+class PersonaSuggestion(IdMixin, TimestampMixin, Base):
+    __tablename__ = "persona_suggestions"
+    __table_args__ = (
+        Index("idx_persona_suggestions_owner_status_created", "owner_id", "status", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    target: Mapped[PersonaSuggestionTarget] = mapped_column(
+        enum_column(PersonaSuggestionTarget, "persona_suggestion_target"), nullable=False
+    )
+    target_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    proposed_value: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_refs: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    evidence_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[PersonaSuggestionStatus] = mapped_column(
+        enum_column(PersonaSuggestionStatus, "persona_suggestion_status"),
+        default=PersonaSuggestionStatus.PENDING,
+        nullable=False,
+    )
+    resolved_value: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

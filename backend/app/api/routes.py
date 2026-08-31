@@ -14,6 +14,14 @@ from app.api.schemas import (
     JobCreateResponse,
     JobRead,
     LatestJobSummary,
+    ContentRuleRead,
+    PersonaExampleCreate,
+    PersonaExampleRead,
+    PersonaProfileRead,
+    PersonaSuggestionCreate,
+    PersonaSuggestionRead,
+    PersonaSuggestionResolve,
+    PersonaWorkspaceResponse,
     ProjectActionRequest,
     ProjectDetailResponse,
     ProjectListItem,
@@ -34,6 +42,7 @@ from app.api.schemas import (
     TestRunDetailResponse,
     TestRunListItem,
     TestSummary,
+    VoicePreferenceRead,
 )
 from app.api.project_queries import (
     ProjectView,
@@ -43,10 +52,17 @@ from app.api.project_queries import (
     list_project_views,
 )
 from app.core.config import get_settings
-from app.core.enums import ProjectStatus
+from app.core.enums import PersonaSuggestionStatus, ProjectStatus
 from app.db.models import Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
+from app.persona.service import (
+    add_example,
+    create_suggestion,
+    initialize_workspace,
+    load_workspace,
+    resolve_suggestion,
+)
 from app.telegram_bot.schemas import TelegramUpdatePayload
 from app.telegram_bot.service import (
     TelegramWebhookUnauthorized,
@@ -62,6 +78,21 @@ from app.users.service import find_owner_by_email
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _persona_response(workspace) -> PersonaWorkspaceResponse:
+    return PersonaWorkspaceResponse(
+        initialized=workspace.initialized,
+        profile=(
+            PersonaProfileRead.model_validate(workspace.profile)
+            if workspace.profile is not None
+            else None
+        ),
+        voice_preferences=[VoicePreferenceRead.model_validate(item) for item in workspace.voice_preferences],
+        content_rules=[ContentRuleRead.model_validate(item) for item in workspace.content_rules],
+        examples=[PersonaExampleRead.model_validate(item) for item in workspace.examples],
+        suggestions=[PersonaSuggestionRead.model_validate(item) for item in workspace.suggestions],
+    )
 
 
 def _project_item(view: ProjectView) -> ProjectListItem:
@@ -541,3 +572,97 @@ async def get_test_run_detail(
             for item in bundle.claim_verifications
         ],
     )
+
+
+@router.get("/api/v1/persona", response_model=PersonaWorkspaceResponse, tags=["persona"])
+async def get_persona_workspace(
+    session: AsyncSession = Depends(get_session),
+) -> PersonaWorkspaceResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    return _persona_response(await load_workspace(session, owner_id=owner.id))
+
+
+@router.post("/api/v1/persona/initialize", response_model=PersonaWorkspaceResponse, tags=["persona"])
+async def initialize_persona_workspace(
+    session: AsyncSession = Depends(get_session),
+) -> PersonaWorkspaceResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    return _persona_response(await initialize_workspace(session, owner_id=owner.id))
+
+
+@router.post(
+    "/api/v1/persona/examples",
+    response_model=PersonaExampleRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["persona"],
+)
+async def create_persona_example(
+    payload: PersonaExampleCreate,
+    session: AsyncSession = Depends(get_session),
+) -> PersonaExampleRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    workspace = await load_workspace(session, owner_id=owner.id)
+    if not workspace.initialized:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Persona workspace is not initialized")
+    example = await add_example(session, owner_id=owner.id, **payload.model_dump())
+    return PersonaExampleRead.model_validate(example)
+
+
+@router.post(
+    "/api/v1/persona/suggestions",
+    response_model=PersonaSuggestionRead,
+    status_code=status.HTTP_201_CREATED,
+    tags=["persona"],
+)
+async def submit_persona_suggestion(
+    payload: PersonaSuggestionCreate,
+    session: AsyncSession = Depends(get_session),
+) -> PersonaSuggestionRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    workspace = await load_workspace(session, owner_id=owner.id)
+    if not workspace.initialized:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Persona workspace is not initialized")
+    try:
+        suggestion = await create_suggestion(session, owner_id=owner.id, **payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    return PersonaSuggestionRead.model_validate(suggestion)
+
+
+@router.patch(
+    "/api/v1/persona/suggestions/{suggestion_id}",
+    response_model=PersonaSuggestionRead,
+    tags=["persona"],
+)
+async def decide_persona_suggestion(
+    suggestion_id: str,
+    payload: PersonaSuggestionResolve,
+    session: AsyncSession = Depends(get_session),
+) -> PersonaSuggestionRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Owner not found")
+    try:
+        suggestion = await resolve_suggestion(
+            session,
+            owner_id=owner.id,
+            suggestion_id=suggestion_id,
+            decision=PersonaSuggestionStatus(payload.decision),
+            edited_value=payload.edited_value,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return PersonaSuggestionRead.model_validate(suggestion)

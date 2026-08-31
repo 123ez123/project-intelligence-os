@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 5（真实 Docker 验收待补）**
+**当前实现里程碑：Phase 6（Phase 5 真实 Docker 验收待补）**
 
-L2 三道闸门、最小权限 Docker 合同、运行 Evidence 和 Claim Verification 已实现。当前主机没有 Docker，所以自动测试只验证了受控替身和参数合同，尚无真实 L2 结果。下一开发里程碑是 Phase 6。
+Persona 三层记忆、Voice、Content Rules、Example Library 和需用户批准的 Suggestion 已实现。当前没有用户真实内容样本，所以 Style Memory / Recent Taste 保持空白。下一开发里程碑是 Phase 7；Phase 5 仍无真实 Docker L2 结果。
 
 # 5. Current State
 
@@ -76,6 +76,7 @@ L2 三道闸门、最小权限 Docker 合同、运行 Evidence 和 Claim Verific
 - Phase 3 已完成：Telegram webhook、Daily Top 5、序号遥控、Outbox 和 GitHub URL Research 已建立。
 - Phase 4 已完成：Test Lab L1、Security Policy、测试报告 Drawer 和 Telegram L1 入队已建立。
 - Phase 5 实现已完成：L2 闸门、沙箱合同、Evidence/Claim 模型和 Test Lab 渐进详情已建立；真实 Docker 验收待补。
+- Phase 6 已完成：Persona 三层记忆、Voice、Rules、Examples、Suggestion 多证据与人工审批边界已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -99,6 +100,7 @@ L2 三道闸门、最小权限 Docker 合同、运行 Evidence 和 Claim Verific
 - Phase 3 后端自动测试已增至 57 项；真实本地 webhook 重复投递和公开 GitHub URL 收录已通过。
 - Phase 4 后端自动测试已增至 66 项；真实公开 GitHub commit 静态核验、浏览器交互、迁移和不执行代码边界已通过。
 - Phase 5 后端自动测试已增至 74 项；三道闸门、固定镜像、无网络/无宿主挂载/限资源参数、source 路径与大小拒绝、日志脱敏和 Claim `NOT_TESTED` 边界已通过受控替身验证。
+- Phase 6 后端自动测试已增至 77 项；初始化幂等、空学习层、多证据建议、接受前后版本边界和 Example API 已验证。
 
 # 7. Known Issues
 
@@ -114,15 +116,17 @@ L2 三道闸门、最小权限 Docker 合同、运行 Evidence 和 Claim Verific
 - V0.1 验收项“至少一个安全小型开源项目完成 L2”尚未满足；不得宣称已实测。
 - V0.1 的 26 项业务验收标准仍有大部分属于 Phase 6–10 及真实 L2 补验收。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
+- 用户尚未提供真实历史内容样本；Example Library、Style Memory 和 Recent Taste 的空状态是事实，不用演示数据填充。
+- Phase 6 只建立 Suggestion 存储与人工审批合同；Content Version/Diff、Learning Event 和自动生成 Suggestion 属于 Phase 8。
 
 # 8. Next Milestone
 
-**Phase 6：Persona + Voice + Content Rules + Examples**
+**Phase 7：Content Engine + X / 小红书草稿 + AI Taste / Fact Gate**
 
-1. 将 `PERSONA.md / VOICE.md / CONTENT_RULES.md` 从静态入口演进为可持久、可查看、可建议但不擅自改写的个人编辑系统。
-2. 建立 Long-Term Persona、Style Memory、Recent Taste 三层边界。
-3. 建立 Example Library 与结构化 Voice/Rules，为 Phase 7 内容生成提供可追溯输入。
-4. 任何 Long-Term Persona 更改必须先生成 Suggestion，再由用户明确接受。
+1. 只基于 Research + Test + Evidence + 已接受 Persona/Voice/Rules + 相似真实样本生成草稿。
+2. 建立 X 与小红书两类草稿，只进入 Review Inbox，不自动发布。
+3. 建立独立 AI Taste / Fact Gate，最多自动返修一次。
+4. 草稿明确保存事实层级和测试可信度，不把静态核验写成实测。
 
 # 9. Future Roadmap
 
@@ -213,3 +217,10 @@ V0.1 明确不做：
 - **决定**：通过官方 test suite 不会自动验证其他营销 Claim；没有 Claim 专属测量时保守记录 `NOT_TESTED`。
 - **事实边界**：开发主机无 Docker/Podman/Colima，因此当前只验证了代码、迁移、参数合同和受控替身；不宣称真实 L2 已完成。
 - **依据**：用户正式需求第 21–27 节与 Docker 官方 none network / container run 文档。
+
+## 2026-08-31 — Phase 6 长期 Persona 只能经建议批准更新
+
+- **决定**：Long-Term Persona、Style Memory、Recent Taste 分层持久化；没有真实证据时后两层保持空白。
+- **决定**：长期规则建议至少需要两条独立证据，接受前不改稳定规则；用户接受后才在同一事务写入并增加 Persona 版本。
+- **决定**：Phase 6 建立 Example Library 和 Suggestion 审批合同；Diff、Learning Event 与自动建议留到 Phase 8。
+- **依据**：用户正式需求第 30–37 节、`PERSONA.md`、`VOICE.md`、`CONTENT_RULES.md`。

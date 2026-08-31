@@ -9,6 +9,9 @@ from app.core.enums import (
     EvidenceType,
     FindingSeverity,
     JobStatus,
+    PersonaExampleType,
+    PersonaSuggestionStatus,
+    PersonaSuggestionTarget,
     JobType,
     PolicyAction,
     ProjectStatus,
@@ -260,3 +263,93 @@ class TestRunDetailResponse(TestRunListItem):
     artifacts: list[TestArtifactRead]
     evidence: list[TestEvidenceRead]
     claim_verifications: list[ClaimVerificationRead]
+
+
+class PersonaProfileRead(BaseModel):
+    id: str
+    long_term_persona: dict[str, Any]
+    style_memory: dict[str, Any]
+    recent_taste: dict[str, Any]
+    version: int
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class VoicePreferenceRead(BaseModel):
+    id: str
+    preference_key: str
+    category: str
+    statement: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ContentRuleRead(BaseModel):
+    id: str
+    rule_key: str
+    statement: str
+    is_hard_rule: bool
+    sort_order: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PersonaExampleRead(BaseModel):
+    id: str
+    example_type: PersonaExampleType
+    title: str
+    content: str
+    topics: list[str]
+    source_url: str | None
+    note: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PersonaSuggestionRead(BaseModel):
+    id: str
+    target: PersonaSuggestionTarget
+    target_key: str
+    proposed_value: dict[str, Any]
+    reason: str
+    evidence_refs: list[str]
+    evidence_count: int
+    status: PersonaSuggestionStatus
+    resolved_value: dict[str, Any] | None
+    resolved_at: datetime | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PersonaWorkspaceResponse(BaseModel):
+    initialized: bool
+    profile: PersonaProfileRead | None
+    voice_preferences: list[VoicePreferenceRead]
+    content_rules: list[ContentRuleRead]
+    examples: list[PersonaExampleRead]
+    suggestions: list[PersonaSuggestionRead]
+
+
+class PersonaExampleCreate(BaseModel):
+    example_type: PersonaExampleType
+    title: str = Field(min_length=1, max_length=300)
+    content: str = Field(min_length=1, max_length=50_000)
+    topics: list[str] = Field(default_factory=list, max_length=20)
+    source_url: str | None = Field(default=None, max_length=2048)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class PersonaSuggestionCreate(BaseModel):
+    target: PersonaSuggestionTarget
+    target_key: str = Field(min_length=1, max_length=120, pattern=r"^[a-z0-9_]+$")
+    proposed_value: dict[str, Any]
+    reason: str = Field(min_length=1, max_length=2000)
+    evidence_refs: list[str] = Field(min_length=2, max_length=20)
+
+
+class PersonaSuggestionResolve(BaseModel):
+    decision: Literal["ACCEPTED", "REJECTED"]
+    edited_value: dict[str, Any] | None = None

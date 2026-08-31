@@ -156,3 +156,23 @@ class ClaimVerificationStatus(StrEnum):
     NOT_VERIFIED = "NOT_VERIFIED"
     FAILED = "FAILED"
     NOT_TESTED = "NOT_TESTED"
+
+
+class PersonaExampleType(StrEnum):
+    SATISFIED = "SATISFIED"
+    USER_FINAL = "USER_FINAL"
+    PERFORMING = "PERFORMING"
+    AI_ORIGINAL = "AI_ORIGINAL"
+    NEGATIVE = "NEGATIVE"
+
+
+class PersonaSuggestionTarget(StrEnum):
+    PERSONA = "PERSONA"
+    VOICE = "VOICE"
+    CONTENT_RULE = "CONTENT_RULE"
+
+
+class PersonaSuggestionStatus(StrEnum):
+    PENDING = "PENDING"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"

@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 5 已在 L1 上增加 L2 三道闸门、最小权限 Docker 合同、运行证据与 Claim Verification；当前主机无 Docker，真实 L2 验收仍待执行。
+- Phase 6 已增加 Persona 三层记忆、Voice、Content Rules、Example Library 和 Suggestion 审批合同；Phase 5 真实 Docker L2 验收仍因当前主机无运行时待执行。
 
 ## 2. Proposed Architecture
 
@@ -219,10 +219,20 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | `test_evidence` | 脱敏日志、资源采样、报告和未来截图索引 | run + evidence_key 唯一 |
 | `claim_verifications` | 官方 Claim 与独立验证状态 | run + claim hash 唯一 |
 
+### Phase 6 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `persona_profiles` | Long-Term / Style / Recent 三层记忆和版本 | owner 唯一 |
+| `voice_preferences` | 稳定 Voice 偏好 | owner + preference key 唯一 |
+| `content_rules` | 内容软规则与硬底线 | owner + rule key 唯一 |
+| `persona_examples` | 五类真实内容样本 | owner + type + created 索引 |
+| `persona_suggestions` | 带证据的长期规则候选与审批状态 | owner + status + created 索引 |
+
 ### 后续按 Phase 建表
 
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
-- Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
+- Phase 8：`persona_learning_events` 与 Content Version/Diff；Phase 6 的 profile/preferences/examples/suggestions 已建。
 - Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
@@ -244,6 +254,7 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `test-lab-queue-l1 / test-lab-process-l1`：Phase 4 可调度的 L1 单次执行入口。
 - `POST /api/v1/test-lab/{l1_run_id}/l2-verification`：只在三道闸门通过后创建幂等 L2 Job。
 - `test-lab-queue-l2 / test-lab-process-l2`：Phase 5 受控 L2 入队和单次 Worker 入口。
+- `GET /api/v1/persona`、初始化、Example 和 Suggestion 决策端点：Phase 6 个人编辑系统合同。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -324,3 +335,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. 日志在入库前脱敏并限长；报告分开 installation/build/test/demo/runtime，不用 Job 成功代替官方测试结果。
 4. Claim 默认 `NOT_TESTED`，只有未来定义了 Claim 专属测量和直接证据时才能升级。
 5. 当前主机没有 Docker，因此本阶段只完成实现和受控替身验证；真实 L2、真实资源采样和截图仍不得宣称已完成。
+
+## 15. Phase 6 Implemented Boundary
+
+1. 初始化只写入用户已确认的静态基线；未知职业经历和真实样本保持空白。
+2. Long-Term Persona、Style Memory、Recent Taste 分层保存，不能把默认规则伪装成学习结果。
+3. 长期建议至少需要两条独立证据；接受前不改稳定规则，接受后在同一事务更新并增加 Persona 版本。
+4. Example Library 保存真实样本类型和主题，为 Phase 7 的相似样本召回提供输入；当前没有用户样本时显示真实空状态。
+5. 自动 Diff、Learning Event 和从行为生成 Suggestion 属于 Phase 8，本阶段没有提前声称系统已经学会用户风格。

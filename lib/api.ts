@@ -167,6 +167,56 @@ export type TestRunDetail = TestRunItem & {
   }>;
 };
 
+export type PersonaSuggestion = {
+  id: string;
+  target: 'PERSONA' | 'VOICE' | 'CONTENT_RULE';
+  target_key: string;
+  proposed_value: Record<string, unknown>;
+  reason: string;
+  evidence_refs: string[];
+  evidence_count: number;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  resolved_value: Record<string, unknown> | null;
+  resolved_at: string | null;
+  created_at: string;
+};
+
+export type PersonaData = {
+  initialized: boolean;
+  profile: {
+    id: string;
+    long_term_persona: Record<string, unknown>;
+    style_memory: Record<string, unknown>;
+    recent_taste: Record<string, unknown>;
+    version: number;
+    updated_at: string;
+  } | null;
+  voice_preferences: Array<{
+    id: string;
+    preference_key: string;
+    category: string;
+    statement: string;
+  }>;
+  content_rules: Array<{
+    id: string;
+    rule_key: string;
+    statement: string;
+    is_hard_rule: boolean;
+    sort_order: number;
+  }>;
+  examples: Array<{
+    id: string;
+    example_type: 'SATISFIED' | 'USER_FINAL' | 'PERFORMING' | 'AI_ORIGINAL' | 'NEGATIVE';
+    title: string;
+    content: string;
+    topics: string[];
+    source_url: string | null;
+    note: string | null;
+    created_at: string;
+  }>;
+  suggestions: PersonaSuggestion[];
+};
+
 export type DataResult<T> = {
   state: 'ready' | 'empty' | 'unconfigured' | 'error';
   data: T | null;
@@ -216,4 +266,8 @@ export async function loadTestLab(): Promise<DataResult<TestLabData>> {
   const result = await load<TestLabData>('/api/v1/test-lab');
   if (result.data?.data_state === 'empty') return { ...result, state: 'empty' };
   return result;
+}
+
+export function loadPersona(): Promise<DataResult<PersonaData>> {
+  return load<PersonaData>('/api/v1/persona');
 }

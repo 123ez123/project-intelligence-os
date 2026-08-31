@@ -1,6 +1,6 @@
-import { PhasePlaceholder } from '@/components/phase-placeholder';
+import { PersonaWorkspace } from '@/components/persona-workspace';
+import { loadPersona } from '@/lib/api';
 
-export default function PersonaPage() {
-  return <PhasePlaceholder title="Persona" phase="Phase 6–8" focus="优先显示需要确认的偏好建议；长期 Persona 不会被单次修改自动覆盖。" />;
+export default async function PersonaPage() {
+  return <PersonaWorkspace result={await loadPersona()} />;
 }
-

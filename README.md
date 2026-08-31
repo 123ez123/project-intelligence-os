@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 5 实现已完成：Test Lab 已增加 L2 三道闸门、最小权限 Docker 合同、运行证据和 Claim Verification。当前主机无 Docker，真实 L2 验收仍待执行。
+> Phase 6 已完成：Persona 三层记忆、Voice、Content Rules、Example Library 和需用户批准的 Suggestion 已接入真实数据。Phase 5 的真实 Docker L2 验收仍因当前主机无运行时待补。
 
 ## 开始前必读
 
@@ -31,8 +31,10 @@
 - 真实 Test Lab 列表与报告 Drawer；项目列表首层显示最新测试状态。
 - L2 安全 / 成本 / 沙箱三道闸门，固定镜像、无网络、非 root 和资源限制。
 - 脱敏运行日志、资源采样、Claim Verification 状态与 L1 溯源。
+- 可持久的 Long-Term Persona / Style Memory / Recent Taste 三层记忆。
+- Voice、Content Rules、真实 Example Library 和 Persona Suggestion 人工确认流程。
 
-还不可用：当前主机的真实 Docker L2 执行、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、Persona 学习、内容生成、RunningHub 生图。
+还不可用：当前主机的真实 Docker L2 执行、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、从内容 Diff 自动生成 Learning Event / Suggestion、内容生成、RunningHub 生图。
 
 ## 环境需求
 
@@ -101,6 +103,8 @@ L1 只读取公开 GitHub 文件，不 clone、安装或运行代码。策略、
 
 L2 默认关闭，只有固定 commit 的 L1 安全结论、成本和沙箱策略同时通过才能入队。配置、命令和当前验证边界见 [`docs/PHASE_5_L2_SANDBOX.md`](./docs/PHASE_5_L2_SANDBOX.md)。
 
+Persona 工作区会把已确认的长期信息、表达偏好和内容底线持久化；长期规则只有在带多条证据的建议被用户接受后才更新。边界见 [`docs/PHASE_6_PERSONA_WORKSPACE.md`](./docs/PHASE_6_PERSONA_WORKSPACE.md)。
+
 ## 启动
 
 终端 1：
@@ -142,6 +146,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 5 L2 实现已完成；真实 Docker 验收因主机无运行时待补。
-- 下一步：Phase 6 Persona、Voice、Rules 与 Examples。
+- 当前：Phase 6 Persona、Voice、Rules、Examples 与审批合同已完成；真实 Docker L2 验收仍待补。
+- 下一步：Phase 7 X / 小红书内容草稿与 AI Taste / Fact Gate。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。
