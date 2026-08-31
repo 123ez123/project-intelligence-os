@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from app.core.enums import FilterReason
+from app.core.enums import FilterReason, SourceType
 from app.discovery.candidates import Candidate
 
 
@@ -110,7 +110,12 @@ def evaluate_candidate(
         detail["spam_terms"] = spam_matches
 
     relevance_matches = [term for term in policy.relevance_terms if _matches_term(searchable, term)]
-    if not relevance_matches and candidate.stars < policy.high_signal_stars:
+    signal_score = (
+        candidate.stars
+        if candidate.source.value == "GITHUB"
+        else candidate.engagement_score
+    )
+    if not relevance_matches and signal_score < policy.high_signal_stars:
         reasons.append(FilterReason.FILTERED_IRRELEVANT)
     else:
         detail["relevance_terms"] = relevance_matches
@@ -120,7 +125,8 @@ def evaluate_candidate(
         repository_age_days = (current - _utc(candidate.repository_created_at)).days
     has_description = bool((candidate.description or "").strip())
     if (
-        candidate.stars < 2
+        candidate.source == SourceType.GITHUB
+        and signal_score < 2
         and candidate.forks == 0
         and not has_description
         and (repository_age_days is None or repository_age_days > policy.low_signal_grace_days)
@@ -135,4 +141,3 @@ def evaluate_candidate(
         reasons=unique_reasons,
         detail=detail,
     )
-

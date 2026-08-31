@@ -218,6 +218,31 @@ class SystemJob(IdMixin, TimestampMixin, Base):
     actual_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
 
 
+class ScheduledTask(IdMixin, TimestampMixin, Base):
+    """持久化调度游标；Scheduler 重启后从 next_run_at 继续。"""
+
+    __tablename__ = "scheduled_tasks"
+    __table_args__ = (
+        UniqueConstraint("owner_id", "task_key", name="uq_scheduled_tasks_owner_key"),
+        Index("idx_scheduled_tasks_due", "enabled", "next_run_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    task_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    source: Mapped[SourceType] = mapped_column(
+        enum_column(SourceType, "scheduled_task_source_type"), nullable=False
+    )
+    interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    next_run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_enqueued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+
+
 class ProjectScreening(IdMixin, Base):
     __tablename__ = "project_screenings"
     __table_args__ = (

@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import signal
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
@@ -35,6 +36,8 @@ from app.content.service import queue_content_draft
 from app.content.worker import process_content_jobs
 from app.assets.worker import process_image_jobs
 from app.infra.readiness import collect_readiness
+from app.discovery.worker import process_discovery_jobs
+from app.scheduler.service import ensure_discovery_schedules, enqueue_due_schedules
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -103,6 +106,16 @@ def build_parser() -> argparse.ArgumentParser:
         "phase11-readiness",
         help="只读检查 PostgreSQL、Docker、RunningHub 和对象存储条件，不发起真实调用",
     )
+    scheduler_tick = commands.add_parser(
+        "scheduler-tick",
+        help="Create due discovery jobs from persistent schedules",
+    )
+    scheduler_tick.add_argument("--process-limit", type=int, default=10)
+    scheduler_serve = commands.add_parser(
+        "scheduler-serve",
+        help="Run the persistent scheduler and discovery worker continuously",
+    )
+    scheduler_serve.add_argument("--process-limit", type=int, default=10)
     return parser
 
 
@@ -574,6 +587,59 @@ async def phase11_readiness() -> int:
     return 0 if report["status"] == "READY" else 1
 
 
+async def scheduler_tick(*, process_limit: int, process_jobs: bool = True) -> int:
+    if not 1 <= process_limit <= 100:
+        raise ValueError("--process-limit must be between 1 and 100")
+    settings = get_settings()
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with SessionFactory() as session:
+        await ensure_discovery_schedules(
+            session,
+            owner_id=owner.id,
+            settings=settings,
+        )
+        tick = await enqueue_due_schedules(
+            session,
+            owner_id=owner.id,
+            settings=settings,
+        )
+        worker = None
+        if process_jobs:
+            worker = await process_discovery_jobs(
+                session,
+                settings=settings,
+                limit=process_limit,
+            )
+    print(
+        json.dumps(
+            {
+                "scheduler": tick.__dict__,
+                "worker": worker.__dict__ if worker is not None else None,
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0 if tick.failed_count == 0 else 1
+
+
+async def scheduler_serve(*, process_limit: int) -> int:
+    settings = get_settings()
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for signame in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(signame, stop_event.set)
+        except NotImplementedError:
+            pass
+    while not stop_event.is_set():
+        await scheduler_tick(process_limit=process_limit)
+        try:
+            await asyncio.wait_for(stop_event.wait(), timeout=settings.scheduler_poll_seconds)
+        except asyncio.TimeoutError:
+            continue
+    return 0
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -606,6 +672,10 @@ async def async_main() -> int:
         return await process_images(args.limit)
     if args.command == "phase11-readiness":
         return await phase11_readiness()
+    if args.command == "scheduler-tick":
+        return await scheduler_tick(process_limit=args.process_limit)
+    if args.command == "scheduler-serve":
+        return await scheduler_serve(process_limit=args.process_limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 

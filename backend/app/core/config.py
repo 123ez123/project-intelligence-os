@@ -40,6 +40,29 @@ class Settings(BaseSettings):
     github_max_retries: int = Field(default=2, ge=0, le=5)
     github_discovery_max_results: int = Field(default=30, ge=1, le=100)
     github_inactive_days: int = Field(default=730, ge=30, le=3650)
+    github_discovery_query: str = (
+        "(AI OR agent OR animation OR workflow) in:name,description "
+        "fork:false archived:false"
+    )
+
+    hacker_news_api_base_url: str = "https://hacker-news.firebaseio.com/v0"
+    hacker_news_feed: str = "newstories"
+    hacker_news_discovery_max_results: int = Field(default=30, ge=1, le=100)
+    hacker_news_request_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    hacker_news_max_retries: int = Field(default=1, ge=0, le=3)
+
+    reddit_client_id: str | None = None
+    reddit_client_secret: str | None = None
+    reddit_user_agent: str = "project-intelligence-os/0.1 by configured-owner"
+    reddit_oauth_base_url: str = "https://oauth.reddit.com"
+    reddit_token_url: str = "https://www.reddit.com/api/v1/access_token"
+    reddit_subreddits: str = "LocalLLaMA,artificial,MachineLearning,StableDiffusion,opensource"
+    reddit_discovery_max_results: int = Field(default=30, ge=1, le=100)
+    reddit_request_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    reddit_max_retries: int = Field(default=1, ge=0, le=3)
+
+    discovery_schedule_interval_seconds: int = Field(default=86400, ge=300, le=604800)
+    scheduler_poll_seconds: int = Field(default=30, ge=5, le=300)
 
     llm_cheap_provider: str | None = None
     llm_cheap_model: str | None = None
@@ -96,6 +119,10 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() == "development"
+
+    @property
+    def reddit_subreddit_list(self) -> tuple[str, ...]:
+        return tuple(value.strip() for value in self.reddit_subreddits.split(",") if value.strip())
 
 
 @lru_cache

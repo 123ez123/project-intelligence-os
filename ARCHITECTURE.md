@@ -8,6 +8,7 @@
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
 - Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；当前没有真实 GPU 任务或对象存储，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
+- Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 
 ## 2. Proposed Architecture
 
@@ -265,6 +266,7 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 | 表 | 用途 | 关键约束 |
 | --- | --- | --- |
 | `generated_assets` | 绑定草稿具体版本的图片尝试、Provider 任务、结果、成本和状态 | owner + request_id、job_id、provider + task_id 唯一；每版本最多 2 次由服务层保证 |
+| `scheduled_tasks` | 保存三个发现源的调度游标、参数、lease 和最近错误 | owner + task_key 唯一；重启补一个周期后推进到未来 |
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
@@ -311,6 +313,8 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 | 9 | RunningHub ImageProvider | 异步提交/轮询/取结果/成本 |
 | 10 | 端到端回归 | 完整闭环 + 26 项 V0.1 成功标准 |
 | 11 | 真实基础设施验收 | PostgreSQL / Docker L2 / RunningHub / 对象存储（按授权执行） |
+| 12 | HN / Reddit / Persistent Scheduler | 三来源统一 Candidate、跨来源去重、重启补跑、来源失败隔离 |
+| 13 | 真实运行试航 | GitHub/HN 真实只读运行、积压/异常摘要、3–7 天稳定性证据 |
 
 ## 8. Main Risks
 
@@ -423,3 +427,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 1. `phase11-readiness` 只读检查本机 `psql`、Docker、RunningHub 配置和对象存储配置，不打印 Secret，也不发起真实外部请求。
 2. 2026-08-31 实测发现 `psql` 客户端和本机 PostgreSQL 监听，但默认项目 role/database 不存在；同时没有 Docker/Podman、RunningHub 配置或对象存储。报告为 `NOT_READY`，真实验收保持未执行。Phase 11 预检新增 2 项测试，后端总数为 105 项。
 3. `psql` 客户端存在不代表 PostgreSQL 实例可连接；真实迁移、GPU、L2 和对象存储验收必须在授权和地址/凭据明确后单独执行。
+
+## 21. Phase 12 Discovery Automation Boundary
+
+1. HN 使用官方 Firebase v0；Reddit 只允许 OAuth Data API + 明确 User-Agent，不以匿名抓取规避凭据和平台规则。
+2. 社区帖子把目标项目 URL 与讨论原帖 URL 分离；项目可跨来源合并，Mention 证据不丢失，社区标题不覆盖已有 GitHub 官方元数据。
+3. Scheduler 只持久化日程并提交 Job；Worker 执行业务。停机错过多个周期时只补一个 Job，避免恢复请求风暴。
+4. 一个来源失败只失败自己的 Job；未配置 Reddit 时明确记录配置缺失，不阻断 GitHub/HN。
+5. Dashboard 只展示自动采集结论和来源数，保持 **Complex system, simple surface**。

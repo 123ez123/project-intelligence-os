@@ -9,6 +9,7 @@ from app.db.models import Project
 from app.discovery.filters import FilterPolicy, evaluate_candidate
 from app.discovery.github import GitHubSearchResult, repository_to_candidate
 from app.discovery.persistence import persist_candidate
+from app.discovery.candidates import Candidate
 
 
 class GitHubDiscoveryProvider(Protocol):
@@ -21,6 +22,7 @@ class GitHubDiscoveryProvider(Protocol):
 
 @dataclass(frozen=True)
 class DiscoverySummary:
+    source: str
     query: str
     discovered_count: int
     filtered_count: int
@@ -38,6 +40,7 @@ class DiscoverySummary:
         """转换为数据库 JSON 可安全保存的结果。"""
 
         return {
+            "source": self.source,
             "query": self.query,
             "discovered_count": self.discovered_count,
             "filtered_count": self.filtered_count,
@@ -116,6 +119,7 @@ async def discover_github_repositories(
             await session.commit()
 
     return DiscoverySummary(
+        source="github",
         query=query,
         discovered_count=len(search_result.repositories),
         filtered_count=filtered_count,
@@ -128,4 +132,56 @@ async def discover_github_repositories(
         provider_incomplete_results=search_result.incomplete_results,
         provider_rate_limit_remaining=search_result.rate_limit_remaining,
         provider_rate_limit_reset_at=search_result.rate_limit_reset_at,
+    )
+
+
+async def discover_source_candidates(
+    session: AsyncSession,
+    *,
+    owner_id: str,
+    source: str,
+    candidates: list[Candidate],
+    collection_job_id: str,
+    filter_policy: FilterPolicy | None = None,
+    captured_at: datetime | None = None,
+) -> DiscoverySummary:
+    """保存非 GitHub 来源；与 GitHub 共用规则、Project 和去重合同。"""
+
+    current = captured_at or datetime.now(timezone.utc)
+    reason_counts: Counter[str] = Counter()
+    filtered_count = persisted_count = projects_created = sources_created = 0
+    deduplicated_count = 0
+    for candidate in candidates:
+        decision = evaluate_candidate(candidate, policy=filter_policy, now=current)
+        reason_counts.update(reason.value for reason in decision.reasons)
+        result = await persist_candidate(
+            session,
+            owner_id=owner_id,
+            candidate=candidate,
+            decision=decision,
+            captured_at=current,
+            collection_job_id=collection_job_id,
+        )
+        if result.filtered:
+            filtered_count += 1
+            continue
+        persisted_count += 1
+        projects_created += int(result.created_project)
+        sources_created += int(result.created_source)
+        deduplicated_count += int(result.deduplicated_by is not None)
+
+    return DiscoverySummary(
+        source=source,
+        query=source,
+        discovered_count=len(candidates),
+        filtered_count=filtered_count,
+        persisted_count=persisted_count,
+        projects_created=projects_created,
+        sources_created=sources_created,
+        deduplicated_count=deduplicated_count,
+        filter_reason_counts=dict(sorted(reason_counts.items())),
+        provider_total_count=len(candidates),
+        provider_incomplete_results=False,
+        provider_rate_limit_remaining=None,
+        provider_rate_limit_reset_at=None,
     )

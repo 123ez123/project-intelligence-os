@@ -43,7 +43,7 @@
 - RunningHub 图片请求只在草稿 Drawer 内渐进展开；每个内容版本最多 2 次尝试，GPU 自动预算为 ¥0，批准前不调用 Provider。
 - 结果状态、完整结果数组、费用元数据和未知提交状态均可追踪；评分卡和数据卡仍由 HTML/React 生成。
 
-还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、对象存储永久归档、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集和自动发布。
+还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、对象存储永久归档、未配置 OAuth 的 Reddit 真实采集、3–7 天 Scheduler 连续运行证据、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试和自动发布。
 
 ## 环境需求
 
@@ -156,7 +156,9 @@ npm run lint
 uv run --project backend pytest backend/tests
 ```
 
-Phase 10/11 当前验收：后端 105 项测试通过（其中 103 项闭环回归、2 项基础设施预检），前端 Lint / 生产构建通过，SQLite fresh 升降级和 PostgreSQL 方言离线 DDL 编译通过。真实 PostgreSQL 实例、RunningHub GPU、对象存储和 Docker L2 仍未执行。
+Phase 10/11 历史验收：闭环回归与基础设施预检已完成；真实 PostgreSQL 实例、RunningHub GPU、对象存储和 Docker L2 仍未执行。
+
+Phase 12：HN/Reddit Adapter、统一 Candidate、跨来源去重和持久化 Scheduler 已实现。一次运行使用 `cd backend && uv run python -m app.cli scheduler-tick`，常驻使用 `scheduler-serve`。当前自动测试 111 项通过；真实连续运行结论需 Phase 13 取证。
 
 ## 目录说明
 
@@ -173,7 +175,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 10 已完成 Discovery → Research → Test → Save → Content → Review 的跨模块回归；真实 GPU、对象存储、LLM 和 Docker L2 仍待补。
-- 下一步：补真实基础设施验收和可选 Scheduler 长时间运行验证，继续保留人工 Ready / Publish 边界。
+- 当前：Phase 12 已完成 GitHub/HN/Reddit 统一发现、跨来源去重和持久化 Scheduler；真实 GPU、对象存储、LLM、Reddit OAuth 和 Docker L2 仍待补。
+- 下一步：先做 GitHub/HN 低风险真实试航与 Scheduler 长时间运行记录，再按授权补 Reddit、PostgreSQL、Docker L2、RunningHub 和对象存储验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

@@ -18,6 +18,9 @@ class Candidate:
     published_at: datetime | None
     discovered_at: datetime
     raw_metadata: dict[str, Any]
+    # canonical_url 指向被讨论的项目；source_url 指向 HN/Reddit 原帖。
+    # GitHub 自身发现时两者相同。分开保存后，跨来源才能合并项目又保留讨论证据。
+    source_url: str | None = None
 
     is_fork: bool = False
     archived: bool = False
@@ -26,6 +29,8 @@ class Candidate:
     forks: int = 0
     open_issues: int = 0
     watchers: int = 0
+    engagement_score: int = 0
+    comment_count: int = 0
     primary_language: str | None = None
     license_spdx: str | None = None
     topics: tuple[str, ...] = field(default_factory=tuple)

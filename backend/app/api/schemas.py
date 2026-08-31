@@ -149,6 +149,14 @@ class LatestJobSummary(BaseModel):
     result: dict[str, Any] | None
 
 
+class AutomationSummary(BaseModel):
+    status: Literal["NOT_STARTED", "SCHEDULED", "HEALTHY", "ATTENTION"]
+    source_count: int
+    last_run_at: datetime | None
+    next_run_at: datetime | None
+    message: str
+
+
 class DashboardResponse(BaseModel):
     data_state: Literal["ready", "empty"]
     discovered_today: int
@@ -160,6 +168,7 @@ class DashboardResponse(BaseModel):
     provider_configured: bool
     top_projects: list[ProjectListItem]
     latest_job: LatestJobSummary | None
+    automation: AutomationSummary
 
 
 class TelegramWebhookResponse(BaseModel):

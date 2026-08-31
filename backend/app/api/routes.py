@@ -14,6 +14,7 @@ from app.api.schemas import (
     JobCreateResponse,
     JobRead,
     LatestJobSummary,
+    AutomationSummary,
     ContentRuleRead,
     PersonaExampleCreate,
     PersonaExampleRead,
@@ -67,7 +68,7 @@ from app.api.project_queries import (
     list_project_views,
 )
 from app.core.config import get_settings
-from app.core.enums import GeneratedAssetStatus, PersonaSuggestionStatus, ProjectStatus
+from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
 from app.db.models import GeneratedAsset, Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
@@ -315,6 +316,13 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
             provider_configured=provider_configured,
             top_projects=[],
             latest_job=None,
+            automation=AutomationSummary(
+                status="NOT_STARTED",
+                source_count=0,
+                last_run_at=None,
+                next_run_at=None,
+                message="自动采集尚未启动",
+            ),
         )
 
     counts = await dashboard_counts(
@@ -331,6 +339,33 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
         reverse=True,
     )
     latest_job = counts["latest_job"]
+    scheduled_tasks = counts["scheduled_tasks"]
+    latest_discovery_job = counts["latest_discovery_job"]
+    if not scheduled_tasks:
+        automation = AutomationSummary(
+            status="NOT_STARTED",
+            source_count=0,
+            last_run_at=None,
+            next_run_at=None,
+            message="自动采集尚未启动",
+        )
+    elif latest_discovery_job is None:
+        automation = AutomationSummary(
+            status="SCHEDULED",
+            source_count=len(scheduled_tasks),
+            last_run_at=None,
+            next_run_at=scheduled_tasks[0].next_run_at,
+            message="三个来源已排程，等待首次采集",
+        )
+    else:
+        needs_attention = latest_discovery_job.status == JobStatus.FAILED
+        automation = AutomationSummary(
+            status="ATTENTION" if needs_attention else "HEALTHY",
+            source_count=len(scheduled_tasks),
+            last_run_at=latest_discovery_job.completed_at or latest_discovery_job.started_at,
+            next_run_at=scheduled_tasks[0].next_run_at,
+            message="最近一次采集异常，需要查看" if needs_attention else "自动采集运行正常",
+        )
     return DashboardResponse(
         data_state="ready" if views else "empty",
         discovered_today=counts["discovered_today"],
@@ -351,6 +386,7 @@ async def get_dashboard(session: AsyncSession = Depends(get_session)) -> Dashboa
             if latest_job
             else None
         ),
+        automation=automation,
     )
 
 

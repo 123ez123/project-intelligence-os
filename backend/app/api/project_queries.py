@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.budget.service import get_daily_committed_cost
-from app.core.enums import ContentDraftStatus, JobStatus, ProjectStatus
+from app.core.enums import ContentDraftStatus, JobStatus, JobType, ProjectStatus
 from app.db.models import (
     DiscoveryCandidate,
     ContentDraft,
@@ -16,6 +16,7 @@ from app.db.models import (
     ProjectSource,
     ResearchEvidence,
     ResearchReport,
+    ScheduledTask,
     SystemJob,
     TestRun,
 )
@@ -183,6 +184,19 @@ async def dashboard_counts(
         .order_by(SystemJob.completed_at.desc())
         .limit(1)
     )
+    scheduled_tasks = list(
+        await session.scalars(
+            select(ScheduledTask)
+            .where(ScheduledTask.owner_id == owner_id, ScheduledTask.enabled.is_(True))
+            .order_by(ScheduledTask.next_run_at.asc())
+        )
+    )
+    latest_discovery_job = await session.scalar(
+        select(SystemJob)
+        .where(SystemJob.owner_id == owner_id, SystemJob.job_type == JobType.DISCOVERY)
+        .order_by(SystemJob.created_at.desc())
+        .limit(1)
+    )
     daily_cost = await get_daily_committed_cost(session, user_id=owner_id, now=now)
     return {
         "discovered_today": discovered_today,
@@ -192,6 +206,8 @@ async def dashboard_counts(
         "daily_cost_cny": daily_cost,
         "daily_budget_cny": daily_budget_cny,
         "latest_job": latest_job,
+        "scheduled_tasks": scheduled_tasks,
+        "latest_discovery_job": latest_discovery_job,
     }
 
 

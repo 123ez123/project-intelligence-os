@@ -80,6 +80,13 @@ export type DashboardData = {
     completed_at: string | null;
     result: Record<string, unknown> | null;
   } | null;
+  automation: {
+    status: 'NOT_STARTED' | 'SCHEDULED' | 'HEALTHY' | 'ATTENTION';
+    source_count: number;
+    last_run_at: string | null;
+    next_run_at: string | null;
+    message: string;
+  };
 };
 
 export type TestProjectOption = {

@@ -28,6 +28,7 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
     { label: '今日完成', value: data?.completed_today ?? 0, icon: CheckCircle2 },
     { label: 'AI 成本', value: `¥${cost.toFixed(2)}`, icon: CircleDollarSign },
   ];
+  const automation = data?.automation;
 
   return (
     <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -148,6 +149,14 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
                 <Clock3 className="size-3.5" aria-hidden="true" /> 最近完成
               </div>
               <p className="mt-3 text-sm text-slate-200">{data.latest_job ? `${data.latest_job.job_type} Job 已完成` : '暂无已完成 Job'}</p>
+              {automation ? (
+                <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
+                  <span className={automation.status === 'ATTENTION' ? 'text-amber-200' : 'text-muted-foreground'}>
+                    {automation.message}
+                  </span>
+                  <span className="font-mono text-muted-foreground">{automation.source_count} 源</span>
+                </div>
+              ) : null}
             </section>
           </div>
         </div>

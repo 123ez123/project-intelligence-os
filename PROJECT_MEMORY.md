@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 10（真实用户编辑、真实 LLM/RunningHub 任务与 Phase 5 真实 Docker 验收待补）**
+**当前实现里程碑：Phase 12（三来源自动发现与持久化 Scheduler 已实现；连续运行和真实基础设施验收待补）**
 
-X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste、多草稿 Suggestion 闸门，以及 RunningHub ImageProvider / Generated Asset 的异步与批准合同。当前没有用户真实编辑、真实 LLM 或 RunningHub GPU 样本，也没有对象存储永久副本；下一开发里程碑是 Phase 11；Phase 5 仍无真实 Docker L2 结果。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重和数据库持久化 Scheduler。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、对象存储永久副本或真实 Docker L2；下一重点是连续运行证据与具备条件后的真实基础设施验收。
 
 # 5. Current State
 
@@ -80,6 +80,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 7 已完成：X / 小红书草稿 Job、固定证据与 Persona 输入、独立 AI Taste / Fact Gate、一次返修上限和 Review Inbox 已建立。
 - Phase 8 已实现：不可变 Content Version、结构化 Diff、幂等 Learning Event、Recent Taste、多草稿 Suggestion 闸门和版本绑定 Ready 已建立。
 - Phase 9 已实现：RunningHubProvider、异步 Generated Asset、GPU ¥0 批准闸门、V2 查询、未知提交保护、取消核对和成本追踪已建立。
+- Phase 12 已实现：HN/Reddit 官方 API Adapter、统一 Candidate、跨来源 Project/Source 去重、持久化日程和重启补跑已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -89,7 +90,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Dashboard / Projects 真实数据工作台和 Test Lab / Content / Persona / Settings 后续阶段入口已建立。
 - FastAPI 健康/就绪端点、PostgreSQL/Supabase 兼容模型和 Alembic 首次迁移已建立。
 - Job 幂等创建、状态转移、有限重试和重启恢复已有 4 个自动测试。
-- LLMProvider/ImageProvider 的可替换合同已建立；LLM 第一个适配器是 OpenAI Responses，ImageProvider 仍未实现。
+- LLMProvider/ImageProvider 的可替换合同已建立；LLM 第一个适配器是 OpenAI Responses，ImageProvider 第一实现是 RunningHubProvider。
 - 数据库迁移已实际完成一次升级与回退验证；前端构建、Lint、Python 编译和依赖安全审计已通过。
 - GitHub 搜索、必需请求头、Release 补充、限流处理和有限 Provider 重试已实现。
 - 被过滤 Candidate 也会保存原因；重复仓库不重复建 Project，但会记录 `FILTERED_DUPLICATE` 及命中的去重键。
@@ -110,10 +111,11 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 9 后端自动测试、前端 Lint / 生产构建、SQLite fresh 升降级和 PostgreSQL 离线 DDL 已通过；真实 PostgreSQL、RunningHub GPU 和对象存储仍未执行。
 - Phase 10 后端自动测试已增至 103 项；Discovery → Research → Test → Save → Content → Review 的身份、内容版本、图片资产、提交未知、人工核对、取消竞态和 Worker 重启边界已通过受控回归；没有新增自动发布能力。
 - Phase 11 已增加只读 `phase11-readiness` 预检和两项测试；2026-08-31 本机发现 `psql` 客户端和 PostgreSQL 监听，但默认项目 role/database 不存在，且无 Docker/Podman、RunningHub 配置或对象存储，因此没有发起真实调用。
+- Phase 12 后端自动测试增至 111 项；26 项验收已逐条建立证据矩阵，不把模拟 Provider 测试冒充真实外部验收。
 
 # 7. Known Issues
 
-- GitHub 发现当前通过 CLI 手动触发，尚未接 Scheduler；HN / Reddit 也尚未接入。
+- GitHub/HN/Reddit 和持久化 Scheduler 已接入；尚未完成 3–7 天真实常驻运行，Reddit 仍需用户 OAuth 凭据。
 - 现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论；尚需用户真实标注数据调整。
 - 当前未配置用户授权的 OpenAI Key，因此没有执行真实付费初筛/研究；Provider 合同、严格 Schema、错误和成本边界已通过模拟 HTTP 测试。
 - V0.1 尚无登录鉴权，FastAPI 不得直接暴露公网。Sites 托管前端如未配置受保护的 API，会如实显示未连接状态。
@@ -123,7 +125,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - L1 静态规则可能误报或漏报，不是安全审计；安全分只是版本化启发式，不能证明仓库安全。
 - 当前 L2 只允许无外部依赖的 Python/Node 小项目；没有域名级 egress allowlist 时不自动安装依赖。
 - V0.1 验收项“至少一个安全小型开源项目完成 L2”尚未满足；不得宣称已实测。
-- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 6–10 及真实 L2 补验收。
+- V0.1 的 26 项已有逐条状态矩阵；实现层主闭环已覆盖，但真实 L2、连续运行及真实外部 Provider 仍未全部验收。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 - 用户尚未提供真实历史内容样本；Example Library、Style Memory 和 Recent Taste 的空状态是事实，不用演示数据填充。
 - Phase 7 的 Content Provider 链路、严格 Schema、预算和质量门只经过受控 Fake Provider 测试；没有真实 LLM 调用、真实成本或真实 X / 小红书草稿结果。
@@ -134,13 +136,13 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 
 # 8. Next Milestone
 
-**Phase 11：真实基础设施验收（条件具备后执行）**
+**Phase 13：真实运行试航与可观测性（不越过授权边界）**
 
-1. 在用户授权和环境具备时执行真实 PostgreSQL 迁移、Docker L2、RunningHub GPU 和对象存储验收。
-2. 用只读或受控样本验证 Scheduler 长时间运行、Provider 超时和真实账单对账；没有授权时保持未执行。
-3. 不引入自动发布；保留人工 Ready / Publish 边界。
+1. 用不需要私密凭据的 GitHub/HN 做真实只读试航，保存运行摘要和异常；Reddit 未授权时明确保持未配置。
+2. 为 3–7 天运行建立简洁健康记录、积压和失败来源判断，不做调度数据大屏。
+3. 基础设施具备时再执行 PostgreSQL、Docker L2、RunningHub 和对象存储真实验收；不引入自动发布。
 
-Phase 10 的详细验收记录见 `docs/PHASE_10_CLOSED_LOOP_REGRESSION.md`。下一步是按真实基础设施可用性补 PostgreSQL、Docker L2、RunningHub GPU、对象存储和 Scheduler 长时间运行验收。
+26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，三来源自动发现见 `docs/PHASE_12_DISCOVERY_AUTOMATION.md`。下一步先取得低风险真实运行证据，再按环境条件补 PostgreSQL、Docker L2、RunningHub GPU 和对象存储验收。
 
 # 9. Future Roadmap
 
@@ -155,6 +157,8 @@ Phase 10 的详细验收记录见 `docs/PHASE_10_CLOSED_LOOP_REGRESSION.md`。�
 - Phase 9：RunningHub ImageProvider。
 - Phase 10：Discovery → Research → Test → Save → Content → Review 全链路回归。
 - Phase 11：真实基础设施验收（按授权和环境条件执行）。
+- Phase 12：GitHub/HN/Reddit 统一采集、跨来源去重、持久化 Scheduler。
+- Phase 13：真实运行试航、积压/异常可观测性和 3–7 天稳定性证据。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope
@@ -256,3 +260,11 @@ V0.1 明确不做：
 - **决定**：Suggestion 先进 `PENDING`，只有用户接受才更新长期规则；Ready 和 AI 质量结论都绑定具体版本。
 - **事实边界**：尚无真实用户编辑；当前信号规则和持久化闭环只经受控测试，不宣称已学会真实用户偏好。
 - **依据**：用户正式需求的 Persona Learning、Content Version / Diff、Review Inbox 与人工审批边界。
+
+## 2026-09-01 — Phase 12 调度游标入库，社区来源不覆盖官方元数据
+
+- **决定**：HN 使用官方 Firebase v0；Reddit 只使用 OAuth Data API 和明确 User-Agent，不以匿名抓取绕过平台规则。
+- **决定**：`canonical_url` 表示目标项目，`source_url` 表示社区原帖；跨来源合并 Project 时保留每条 Source/Mention，社区帖子不覆盖已有 GitHub 官方仓库信息。
+- **决定**：Scheduler 只提交持久化 Job，Worker 执行业务；重启错过多个周期时只补一个 Job，随后把游标推进到未来。
+- **决定**：Dashboard 只显示自动采集结论和来源数，详细状态留在 Job/后续详情，继续遵守 **Complex system, simple surface**。
+- **事实边界**：HN/Reddit 已通过受控 HTTP 测试，真实 GitHub/HN 试航和 3–7 天常驻记录属于 Phase 13；Reddit 真实读取需要用户 OAuth 授权。
