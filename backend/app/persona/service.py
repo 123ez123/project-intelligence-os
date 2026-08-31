@@ -13,6 +13,7 @@ from app.core.enums import (
 from app.db.models import (
     ContentRule,
     PersonaExample,
+    PersonaLearningEvent,
     PersonaProfile,
     PersonaSuggestion,
     VoicePreference,
@@ -58,6 +59,7 @@ class PersonaWorkspace:
     content_rules: list[ContentRule]
     examples: list[PersonaExample]
     suggestions: list[PersonaSuggestion]
+    learning_events: list[PersonaLearningEvent]
 
 
 async def load_workspace(session: AsyncSession, *, owner_id: str) -> PersonaWorkspace:
@@ -94,6 +96,14 @@ async def load_workspace(session: AsyncSession, *, owner_id: str) -> PersonaWork
             .limit(100)
         )
     )
+    learning_events = list(
+        await session.scalars(
+            select(PersonaLearningEvent)
+            .where(PersonaLearningEvent.owner_id == owner_id)
+            .order_by(PersonaLearningEvent.created_at.desc())
+            .limit(20)
+        )
+    )
     return PersonaWorkspace(
         initialized=profile is not None,
         profile=profile,
@@ -101,6 +111,7 @@ async def load_workspace(session: AsyncSession, *, owner_id: str) -> PersonaWork
         content_rules=rules,
         examples=examples,
         suggestions=suggestions,
+        learning_events=learning_events,
     )
 
 
@@ -178,6 +189,7 @@ async def create_suggestion(
     proposed_value: dict[str, Any],
     reason: str,
     evidence_refs: list[str],
+    commit: bool = True,
 ) -> PersonaSuggestion:
     refs = list(dict.fromkeys(item.strip() for item in evidence_refs if item.strip()))
     if len(refs) < 2:
@@ -193,7 +205,10 @@ async def create_suggestion(
         status=PersonaSuggestionStatus.PENDING,
     )
     session.add(suggestion)
-    await session.commit()
+    if commit:
+        await session.commit()
+    else:
+        await session.flush()
     await session.refresh(suggestion)
     return suggestion
 
@@ -227,6 +242,25 @@ async def resolve_suggestion(
 
     resolved_value = edited_value or suggestion.proposed_value
     if decision == PersonaSuggestionStatus.ACCEPTED:
+        learning_refs = [
+            item.removeprefix("learning-event:")
+            for item in suggestion.evidence_refs
+            if item.startswith("learning-event:")
+        ]
+        if learning_refs:
+            if len(learning_refs) != len(suggestion.evidence_refs):
+                raise ValueError("学习建议的证据引用格式不一致。")
+            events = list(
+                await session.scalars(
+                    select(PersonaLearningEvent).where(
+                        PersonaLearningEvent.owner_id == owner_id,
+                        PersonaLearningEvent.id.in_(learning_refs),
+                    )
+                )
+            )
+            # 接受时再次核对真实数据库证据，防止旧建议或伪造引用改写长期 Persona。
+            if len(events) != len(set(learning_refs)) or len({item.draft_id for item in events}) < 2:
+                raise ValueError("长期偏好建议仍需至少两个不同草稿的真实学习证据。")
         profile = await session.scalar(
             select(PersonaProfile).where(PersonaProfile.owner_id == owner_id).with_for_update()
         )

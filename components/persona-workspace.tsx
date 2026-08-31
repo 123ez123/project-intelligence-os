@@ -53,6 +53,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [selectedSuggestion, setSelectedSuggestion] = useState<PersonaSuggestion | null>(null);
+  const [suggestionStatement, setSuggestionStatement] = useState('');
   const [exampleOpen, setExampleOpen] = useState(false);
   const [exampleTitle, setExampleTitle] = useState('');
   const [exampleContent, setExampleContent] = useState('');
@@ -65,7 +66,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
   const confirmed = stringList(data?.profile?.long_term_persona.confirmed);
   const unknown = stringList(data?.profile?.long_term_persona.unknown);
   const styleEvidence = Number(data?.profile?.style_memory.evidence_count ?? 0);
-  const recentSignals = stringList(data?.profile?.recent_taste.signals);
+  const recentEventCount = data?.learning_events.length ?? 0;
 
   async function reload() {
     if (!result.apiBaseUrl) return;
@@ -99,7 +100,12 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ decision }),
+          body: JSON.stringify({
+            decision,
+            edited_value: decision === 'ACCEPTED'
+              ? { ...selectedSuggestion.proposed_value, statement: suggestionStatement.trim() }
+              : null,
+          }),
         },
       );
       if (!response.ok) throw new Error();
@@ -196,7 +202,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
           </div>
           <div className="bg-card p-4">
             <p className="text-xs text-muted-foreground">Recent Taste</p>
-            <p className="mt-2 text-lg font-semibold">{recentSignals.length} 个信号</p>
+            <p className="mt-2 text-lg font-semibold">{recentEventCount} 次修改</p>
             <p className="mt-1 text-xs text-muted-foreground">可衰减</p>
           </div>
         </section>
@@ -212,7 +218,10 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
                 <button
                   key={suggestion.id}
                   type="button"
-                  onClick={() => setSelectedSuggestion(suggestion)}
+                  onClick={() => {
+                    setSelectedSuggestion(suggestion);
+                    setSuggestionStatement(statementOf(suggestion));
+                  }}
                   className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                 >
                   <Clock3 className="size-4 shrink-0 text-violet-300" aria-hidden="true" />
@@ -228,6 +237,24 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
             <div className="rounded-lg border border-border bg-card px-4 py-5 text-sm text-muted-foreground">暂无待确认建议。系统不会用单次修改改写长期 Persona。</div>
           )}
         </section>
+
+        <details className="mb-7 rounded-lg border border-border bg-card p-4">
+          <summary className="cursor-pointer text-sm font-semibold">近期修改 · {data.learning_events.length}</summary>
+          {data.learning_events.length ? (
+            <div className="mt-4 divide-y divide-border">
+              {data.learning_events.slice(0, 10).map((event) => (
+                <div key={event.id} className="py-3 first:pt-0 last:pb-0">
+                  <p className="text-sm">已记录一次真实内容修改</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {event.signal_keys.length
+                      ? event.signal_keys.map((item) => item.replaceAll('_', ' ')).join(' · ')
+                      : '暂未形成可重复偏好信号'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : <p className="mt-3 text-sm text-muted-foreground">还没有用户最终稿修改记录。</p>}
+        </details>
 
         <div className="grid gap-6 lg:grid-cols-[1.05fr_.95fr]">
           <section>
@@ -291,7 +318,10 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
             <div className="flex-1 space-y-5 overflow-y-auto px-4 pb-5">
               <div>
                 <Badge variant="outline">{targetLabels[selectedSuggestion.target]}</Badge>
-                <p className="mt-3 text-base font-medium leading-7">{statementOf(selectedSuggestion)}</p>
+                <label className="mt-4 block" htmlFor="suggestion-statement">
+                  <span className="mb-2 block text-xs font-medium text-muted-foreground">接受前可修改建议文案</span>
+                  <Textarea id="suggestion-statement" value={suggestionStatement} onChange={(event) => setSuggestionStatement(event.target.value)} maxLength={2000} />
+                </label>
               </div>
               <div>
                 <p className="text-xs font-medium text-muted-foreground">为什么提出</p>
@@ -307,7 +337,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
           ) : null}
           <div className="flex items-center justify-end gap-2 border-t border-border p-4">
             <Button variant="ghost" onClick={() => decide('REJECTED')} disabled={busy}><X data-icon="inline-start" />拒绝</Button>
-            <Button onClick={() => decide('ACCEPTED')} disabled={busy}><Check data-icon="inline-start" />{busy ? '处理中' : '接受建议'}</Button>
+            <Button onClick={() => decide('ACCEPTED')} disabled={busy || !suggestionStatement.trim()}><Check data-icon="inline-start" />{busy ? '处理中' : '接受建议'}</Button>
           </div>
         </SheetContent>
       </Sheet>

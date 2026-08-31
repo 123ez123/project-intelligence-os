@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 7 已增加证据约束的 X / 小红书草稿、独立 AI Taste / Fact Gate 和 Review Inbox；真实 LLM 内容生成尚未执行，Phase 5 真实 Docker L2 验收仍因当前主机无运行时待执行。
+- Phase 8 已增加不可变 Content Version、结构化 Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门；当前没有真实用户编辑或真实 LLM 内容生成，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
 
 ## 2. Proposed Architecture
 
@@ -142,6 +142,9 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - 三层记忆：Long-Term Persona（审批更新）、Style Memory（缓慢学习）、Recent Taste（可衰减）；以后增加 Audience Learning。
 - AI 原稿、用户最终稿、Diff 和 Learning Event 全部保留。
 - 单次修改只能改变近期上下文；长期规则需要多次证据 → Suggestion → 用户接受。
+- Phase 8 对每次用户编辑追加 `ContentVersion` 和 `PersonaLearningEvent`；文本变化存为结构化 Diff，完整前后稿由版本保留。
+- Recent Taste 当前保留最近 20 条修改信号并写入 30 天到期标记；它不是 Long-Term Persona。
+- 自动长期建议只从确定性白名单信号产生，且同一信号至少来自两个不同草稿；建议只能先进 `PENDING`。
 
 ### Content
 
@@ -152,6 +155,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - 草稿的关键事实必须引用已保存的 `evidence_key`；未知证据键和不符合测试等级的“实测”措辞由业务层确定性拦截，不只依靠 LLM。
 - L1/C 只能表述为静态核验。只有 L2/A-B 且保存的官方测试结果为 `PASSED` 时，才允许第一人称运行测试措辞。
 - 质量门通过后只能人工标记 `READY`；当前没有发布端点或发布 Provider，不会自动进入 `PUBLISHED`。
+- AI 质量结论和 Ready 状态都绑定具体版本号；用户改动 Ready 版本后草稿回到 `DRAFT`。
+- `PUBLISHED` 是不可直接编辑的终态边界。当前尚无把内容转为 `PUBLISHED` 的 API，不宣称已实现发布。
 
 ### Telegram
 
@@ -240,10 +245,17 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | --- | --- | --- |
 | `content_drafts` | X / 小红书原稿、一次返修结果、质量/证据/输入快照与 Review 状态 | job_id 唯一；owner + status + updated 和 project + channel 索引 |
 
+### Phase 8 增量
+
+| 表 / 字段 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `content_versions` | AI 原稿、AI 返修和用户修改的追加式版本 | draft + version number 唯一；owner + idempotency key 唯一；父版本限制删除 |
+| `persona_learning_events` | 用户修改的前后版本、Diff 和确定性信号 | owner + idempotency key 唯一；to version 唯一 |
+| `content_drafts` version cursors | 当前版本、质量检查版本和 Ready 版本 | 过期编辑和过期 Ready 决定会被拒绝 |
+
 ### 后续按 Phase 建表
 
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
-- Phase 8：`content_versions`、`persona_learning_events` 和用户编辑 Diff；Phase 6 的 profile/preferences/examples/suggestions 已建。
 - Phase 9：`generated_assets` 和 RunningHub ImageProvider 异步状态。`published_content` 只能在未来实现明确的人工发布流程时再建，V0.1 不做自动发布。
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
@@ -268,6 +280,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `GET /api/v1/persona`、初始化、Example 和 Suggestion 决策端点：Phase 6 个人编辑系统合同。
 - `GET /api/v1/content`、草稿入队/详情/标记 Ready 端点：Phase 7 真实 Review Inbox 合同。
 - `content-queue-draft / content-process-drafts`：Phase 7 幂等入队和经预算闸门的单次 Worker 入口。
+- `PATCH /api/v1/content/drafts/{id}`：Phase 8 基于当前版本的幂等编辑、Version / Diff / Learning Event 合同。
+- `GET /api/v1/content/drafts/{id}` 同时返回版本历史和该草稿 Learning Event；Ready 端点要求客户端传入期望版本号。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -364,4 +378,14 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. AI Taste / Fact Gate 与写作步骤分离；失败后最多返修一次，二次检查仍失败就留给人工处理。
 4. 所有草稿只进 Review Inbox。当前只支持质量门通过后人工标记 `READY`，没有自动发布。
 5. 已通过 82 项后端自动测试，但 Content 测试使用受控 Fake Provider。未配置用户授权的真实 LLM Key，不宣称真实内容生成已验收。
-6. Content Version / Diff、用户修改的 Learning Event / Suggestion 属于 Phase 8；RunningHub 生图和素材管理属于 Phase 9。
+6. 该阶段尚未实现 Content Version / Diff、用户修改的 Learning Event / Suggestion；这些合同现已由 Phase 8 补齐。RunningHub 生图和素材管理属于 Phase 9。
+
+## 17. Phase 8 Implemented Boundary
+
+1. AI 原稿、AI 返修稿和每次用户修改都保存为追加式 `ContentVersion`；草稿当前正文只是投影。
+2. 用户修改会幂等生成结构化 Diff 和 `PersonaLearningEvent`，过期版本写入会被拒绝。
+3. 单次修改只进 Recent Taste；至少两个不同草稿出现同一白名单信号才创建 `PENDING` Suggestion，接受前不改长期规则。
+4. 质量检查和 Ready 都绑定版本；用户改动 Ready 版本后回到 Draft，并在再次 Ready 前检查实测措辞边界。
+5. `PUBLISHED` 不可直接编辑；当前没有发布 API 或自动发布。RunningHub ImageProvider 和生图资产属于 Phase 9。
+6. 当前只有受控测试编辑，没有用户真实修改证据；不宣称系统已经学会用户的真实风格。
+7. 已通过 87 项后端测试、前端 Lint / 生产构建、SQLite fresh 升降级和 `0008 -> 0009` 存量 Ready 草稿回填；PostgreSQL 只完成 646 行离线 DDL 编译，尚无真实实例执行结果。

@@ -4,7 +4,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.enums import ContentDraftStatus, ContentQualityStatus, JobStatus, JobType
-from app.db.models import ContentDraft, PersonaProfile, Project, ResearchReport, SystemJob, TestRun
+from app.db.models import (
+    ContentDraft,
+    ContentVersion,
+    PersonaLearningEvent,
+    PersonaProfile,
+    Project,
+    ResearchReport,
+    SystemJob,
+    TestRun,
+)
+from app.content.learning import assert_current_version_fact_boundary
 
 
 @dataclass(frozen=True)
@@ -24,6 +34,14 @@ class ContentQueueItem:
 class ContentDraftItem:
     draft: ContentDraft
     project_title: str
+
+
+@dataclass(frozen=True)
+class ContentDraftDetailItem:
+    draft: ContentDraft
+    project_title: str
+    versions: list[ContentVersion]
+    learning_events: list[PersonaLearningEvent]
 
 
 @dataclass(frozen=True)
@@ -132,21 +150,61 @@ async def load_owned_draft(
     return ContentDraftItem(draft=row[0], project_title=row[1]) if row else None
 
 
-async def mark_draft_ready(
+async def load_owned_draft_detail(
     session: AsyncSession, *, owner_id: str, draft_id: str
+) -> ContentDraftDetailItem | None:
+    item = await load_owned_draft(session, owner_id=owner_id, draft_id=draft_id)
+    if item is None:
+        return None
+    versions = list(
+        await session.scalars(
+            select(ContentVersion)
+            .where(ContentVersion.draft_id == draft_id, ContentVersion.owner_id == owner_id)
+            .order_by(ContentVersion.version_number.asc())
+        )
+    )
+    events = list(
+        await session.scalars(
+            select(PersonaLearningEvent)
+            .where(
+                PersonaLearningEvent.draft_id == draft_id,
+                PersonaLearningEvent.owner_id == owner_id,
+            )
+            .order_by(PersonaLearningEvent.created_at.asc())
+        )
+    )
+    return ContentDraftDetailItem(
+        draft=item.draft,
+        project_title=item.project_title,
+        versions=versions,
+        learning_events=events,
+    )
+
+
+async def mark_draft_ready(
+    session: AsyncSession, *, owner_id: str, draft_id: str, expected_version_number: int
 ) -> ContentDraft:
     draft = await session.scalar(
         select(ContentDraft)
         .where(ContentDraft.id == draft_id, ContentDraft.owner_id == owner_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if draft is None:
         raise ValueError("Content draft does not exist")
+    if draft.current_version_number != expected_version_number:
+        raise ValueError("草稿已有新版本，请重新读取后再确认。")
     if draft.quality_status != ContentQualityStatus.PASSED:
         raise ValueError("质量门未通过的草稿不能标记为 Ready")
     if draft.status == ContentDraftStatus.PUBLISHED:
         raise ValueError("Published content cannot return to the review inbox")
+    await assert_current_version_fact_boundary(
+        session,
+        owner_id=owner_id,
+        draft_id=draft_id,
+    )
     draft.status = ContentDraftStatus.READY
+    draft.ready_version_number = draft.current_version_number
     await session.commit()
     await session.refresh(draft)
     return draft

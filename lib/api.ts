@@ -215,6 +215,7 @@ export type PersonaData = {
     note: string | null;
     created_at: string;
   }>;
+  learning_events: PersonaLearningEvent[];
   suggestions: PersonaSuggestion[];
 };
 
@@ -227,6 +228,8 @@ export type ContentDraftItem = {
   title: string;
   revision_count: number;
   quality_status: 'PASSED' | 'FAILED';
+  current_version_number: number;
+  quality_checked_version_number: number;
   persona_version: number;
   test_level: 'L1' | 'L2' | 'L3';
   test_confidence: 'A' | 'B' | 'C' | 'D';
@@ -258,6 +261,25 @@ export type ContentData = {
   drafts: ContentDraftItem[];
 };
 
+export type ContentVersion = {
+  id: string;
+  version_number: number;
+  kind: 'AI_ORIGINAL' | 'AI_REVISED' | 'USER_EDIT';
+  title: string;
+  body: string;
+  parent_version_id: string | null;
+  created_at: string;
+};
+
+export type PersonaLearningEvent = {
+  id: string;
+  diff_data: Record<string, unknown>;
+  signal_keys: string[];
+  from_version_id: string;
+  to_version_id: string;
+  created_at: string;
+};
+
 export type ContentDraftDetail = ContentDraftItem & {
   body: string;
   quality_report: {
@@ -274,6 +296,9 @@ export type ContentDraftDetail = ContentDraftItem & {
   quality_prompt_version: string;
   provider: string;
   model: string | null;
+  ready_version_number: number | null;
+  versions: ContentVersion[];
+  learning_events: PersonaLearningEvent[];
 };
 
 export type DataResult<T> = {

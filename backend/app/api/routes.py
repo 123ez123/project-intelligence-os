@@ -17,6 +17,7 @@ from app.api.schemas import (
     ContentRuleRead,
     PersonaExampleCreate,
     PersonaExampleRead,
+    PersonaLearningEventRead,
     PersonaProfileRead,
     PersonaSuggestionCreate,
     PersonaSuggestionRead,
@@ -34,6 +35,8 @@ from app.api.schemas import (
     L2QueueResponse,
     ClaimVerificationRead,
     ContentDraftCreate,
+    ContentDraftEditRequest,
+    ContentDraftReadyRequest,
     ContentDraftDetailResponse,
     ContentDraftSummaryRead,
     ContentProjectOptionRead,
@@ -63,7 +66,13 @@ from app.core.enums import PersonaSuggestionStatus, ProjectStatus
 from app.db.models import Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
-from app.content.queries import load_content_workspace, load_owned_draft, mark_draft_ready
+from app.content.queries import (
+    load_content_workspace,
+    load_owned_draft,
+    load_owned_draft_detail,
+    mark_draft_ready,
+)
+from app.content.learning import save_user_edit
 from app.content.service import queue_content_draft
 from app.persona.service import (
     add_example,
@@ -101,6 +110,9 @@ def _persona_response(workspace) -> PersonaWorkspaceResponse:
         content_rules=[ContentRuleRead.model_validate(item) for item in workspace.content_rules],
         examples=[PersonaExampleRead.model_validate(item) for item in workspace.examples],
         suggestions=[PersonaSuggestionRead.model_validate(item) for item in workspace.suggestions],
+        learning_events=[
+            PersonaLearningEventRead.model_validate(item) for item in workspace.learning_events
+        ],
     )
 
 
@@ -115,10 +127,33 @@ def _content_draft_read(item) -> ContentDraftSummaryRead:
         title=draft.title,
         revision_count=draft.revision_count,
         quality_status=draft.quality_status,
+        current_version_number=draft.current_version_number,
+        quality_checked_version_number=draft.quality_checked_version_number,
         persona_version=draft.persona_version,
         test_level=draft.test_level,
         test_confidence=draft.test_confidence,
         updated_at=draft.updated_at,
+    )
+
+
+def _content_draft_detail_read(item) -> ContentDraftDetailResponse:
+    base = _content_draft_read(item)
+    draft = item.draft
+    return ContentDraftDetailResponse(
+        **base.model_dump(),
+        body=draft.body,
+        quality_report=draft.quality_report,
+        original_title=draft.original_title,
+        original_body=draft.original_body,
+        evidence_snapshot=draft.evidence_snapshot,
+        input_snapshot=draft.input_snapshot,
+        generation_prompt_version=draft.generation_prompt_version,
+        quality_prompt_version=draft.quality_prompt_version,
+        provider=draft.provider,
+        model=draft.model,
+        ready_version_number=draft.ready_version_number,
+        versions=item.versions,
+        learning_events=item.learning_events,
     )
 
 
@@ -779,27 +814,45 @@ async def get_content_draft(
     settings = get_settings()
     owner = await find_owner_by_email(session, settings.app_owner_email)
     item = (
-        await load_owned_draft(session, owner_id=owner.id, draft_id=draft_id)
+        await load_owned_draft_detail(session, owner_id=owner.id, draft_id=draft_id)
         if owner is not None
         else None
     )
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
-    base = _content_draft_read(item)
-    draft = item.draft
-    return ContentDraftDetailResponse(
-        **base.model_dump(),
-        body=draft.body,
-        quality_report=draft.quality_report,
-        original_title=draft.original_title,
-        original_body=draft.original_body,
-        evidence_snapshot=draft.evidence_snapshot,
-        input_snapshot=draft.input_snapshot,
-        generation_prompt_version=draft.generation_prompt_version,
-        quality_prompt_version=draft.quality_prompt_version,
-        provider=draft.provider,
-        model=draft.model,
-    )
+    return _content_draft_detail_read(item)
+
+
+@router.patch(
+    "/api/v1/content/drafts/{draft_id}",
+    response_model=ContentDraftDetailResponse,
+    tags=["content"],
+)
+async def edit_content_draft(
+    draft_id: str,
+    payload: ContentDraftEditRequest,
+    session: AsyncSession = Depends(get_session),
+) -> ContentDraftDetailResponse:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    try:
+        await save_user_edit(
+            session,
+            owner_id=owner.id,
+            draft_id=draft_id,
+            title=payload.title,
+            body=payload.body,
+            edit_request_id=payload.edit_request_id,
+            base_version_number=payload.base_version_number,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    item = await load_owned_draft_detail(session, owner_id=owner.id, draft_id=draft_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    return _content_draft_detail_read(item)
 
 
 @router.patch(
@@ -809,6 +862,7 @@ async def get_content_draft(
 )
 async def set_content_draft_ready(
     draft_id: str,
+    payload: ContentDraftReadyRequest,
     session: AsyncSession = Depends(get_session),
 ) -> ContentDraftSummaryRead:
     settings = get_settings()
@@ -816,7 +870,12 @@ async def set_content_draft_ready(
     if owner is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
     try:
-        await mark_draft_ready(session, owner_id=owner.id, draft_id=draft_id)
+        await mark_draft_ready(
+            session,
+            owner_id=owner.id,
+            draft_id=draft_id,
+            expected_version_number=payload.expected_version_number,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     item = await load_owned_draft(session, owner_id=owner.id, draft_id=draft_id)

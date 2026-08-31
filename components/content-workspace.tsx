@@ -6,12 +6,14 @@ import {
   CircleAlert,
   Clock3,
   FileText,
+  Pencil,
   ShieldCheck,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Sheet,
   SheetContent,
@@ -19,6 +21,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet';
+import { Textarea } from '@/components/ui/textarea';
 import type { ContentData, ContentDraftDetail, ContentDraftItem, DataResult } from '@/lib/api';
 
 const channelLabels = { X: 'X', XIAOHONGSHU: '小红书' } as const;
@@ -28,7 +31,7 @@ const statusLabels: Record<string, string> = {
   WAITING_APPROVAL: '等待预算批准',
   FAILED: '生成失败',
   DRAFT: '待审核',
-  READY: '可发布',
+  READY: '已审核 · 未发布',
   PUBLISHED: '已发布',
 };
 
@@ -38,11 +41,63 @@ function qualityClass(status: string) {
     : 'border-amber-400/20 bg-amber-400/8 text-amber-300';
 }
 
+function qualityIsCurrent(draft: ContentDraftItem) {
+  return draft.quality_status === 'PASSED'
+    && draft.current_version_number === draft.quality_checked_version_number;
+}
+
 function evidenceSummary(value: unknown) {
   if (!value || typeof value !== 'object') return '证据详情不可用';
   const item = value as Record<string, unknown>;
   const summary = item.statement ?? item.conclusion ?? item.title ?? item.claim;
   return typeof summary === 'string' ? summary : '已保存证据';
+}
+
+function versionKindLabel(kind: ContentDraftDetail['versions'][number]['kind']) {
+  return {
+    AI_ORIGINAL: 'AI 原稿',
+    AI_REVISED: 'AI 返修',
+    USER_EDIT: '用户修改',
+  }[kind];
+}
+
+function textPair(value: unknown): { before: string; after: string } | null {
+  if (!value || typeof value !== 'object') return null;
+  const pair = value as Record<string, unknown>;
+  return typeof pair.before === 'string' && typeof pair.after === 'string'
+    ? { before: pair.before, after: pair.after }
+    : null;
+}
+
+function shortText(value: string, limit = 180) {
+  const compact = value.replace(/\s+/g, ' ').trim();
+  return compact.length > limit ? `${compact.slice(0, limit)}…` : compact;
+}
+
+function learningSummary(value: Record<string, unknown>) {
+  if (typeof value.summary === 'string' && value.summary.trim()) return value.summary;
+  const counts = value.counts;
+  if (counts && typeof counts === 'object') {
+    const entries = Object.entries(counts as Record<string, unknown>)
+      .filter(([, count]) => typeof count === 'number')
+      .map(([key, count]) => `${key.replaceAll('_', ' ')} ${String(count)}`);
+    if (entries.length) return entries.join(' · ');
+  }
+  return '已记录一处修改';
+}
+
+function operationPreview(value: unknown): Array<{ removed: string; added: string }> {
+  if (!value || typeof value !== 'object') return [];
+  const operations = (value as Record<string, unknown>).operations;
+  if (!Array.isArray(operations)) return [];
+  return operations.slice(0, 4).flatMap((operation) => {
+    if (!operation || typeof operation !== 'object') return [];
+    const item = operation as Record<string, unknown>;
+    return [{
+      removed: typeof item.removed === 'string' ? item.removed : '',
+      added: typeof item.added === 'string' ? item.added : '',
+    }];
+  });
 }
 
 export function ContentWorkspace({ result }: { result: DataResult<ContentData> }) {
@@ -56,6 +111,19 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
   const detailRequest = useRef<AbortController | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editBody, setEditBody] = useState('');
+  const [editRequestId, setEditRequestId] = useState<string | null>(null);
+  const [detailNotice, setDetailNotice] = useState<string | null>(null);
+
+  function syncDraft(updated: ContentDraftItem) {
+    setData((current) => current ? {
+      ...current,
+      drafts: current.drafts.map((item) => item.id === updated.id ? updated : item),
+    } : current);
+    setSelected(updated);
+  }
 
   async function queueDraft() {
     if (!result.apiBaseUrl || !projectId) return;
@@ -107,13 +175,14 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
     }
   }
 
-  async function openDraft(item: ContentDraftItem) {
+  async function loadDraft(item: ContentDraftItem, preserveNotice = false) {
     detailRequest.current?.abort();
     const controller = new AbortController();
     detailRequest.current = controller;
     setSelected(item);
     setDetail(null);
     setDetailError(null);
+    if (!preserveNotice) setDetailNotice(null);
     setDetailLoading(true);
     if (!result.apiBaseUrl) {
       setDetailLoading(false);
@@ -126,7 +195,10 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
       });
       if (!response.ok) throw new Error('草稿详情暂时无法读取。');
       const payload = await response.json() as ContentDraftDetail;
-      if (!controller.signal.aborted) setDetail(payload);
+      if (!controller.signal.aborted) {
+        setDetail(payload);
+        syncDraft(payload);
+      }
     } catch (error) {
       if (!controller.signal.aborted) {
         setDetailError(error instanceof Error ? error.message : '草稿详情暂时无法读取。');
@@ -136,24 +208,96 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
     }
   }
 
-  async function markReady() {
-    if (!result.apiBaseUrl || !selected) return;
+  async function openDraft(item: ContentDraftItem) {
+    setEditing(false);
+    setEditRequestId(null);
+    await loadDraft(item);
+  }
+
+  function beginEditing() {
+    if (!detail) return;
+    setEditTitle(detail.title);
+    setEditBody(detail.body);
+    setEditRequestId(globalThis.crypto?.randomUUID?.() ?? `edit-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    setDetailNotice(null);
+    setEditing(true);
+  }
+
+  async function saveEdit() {
+    if (!result.apiBaseUrl || !selected || !detail || !editRequestId) return;
+    if (!editTitle.trim() || !editBody.trim()) {
+      setDetailNotice('标题和正文不能为空。');
+      return;
+    }
     setBusy(true);
+    setDetailNotice(null);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/content/drafts/${selected.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: editTitle.trim(),
+          body: editBody.trim(),
+          base_version_number: detail.current_version_number,
+          edit_request_id: editRequestId,
+        }),
+      });
+      if (response.status === 409) {
+        setEditing(false);
+        setEditRequestId(null);
+        setDetailNotice('已有新版本，请重新读取。');
+        await loadDraft(selected, true);
+        return;
+      }
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { detail?: string } | null;
+        setDetailNotice(payload?.detail || '修改没有保存，请稍后重试。');
+        return;
+      }
+      const updated = await response.json() as ContentDraftDetail;
+      setDetail(updated);
+      syncDraft(updated);
+      setEditing(false);
+      setEditRequestId(null);
+      setDetailNotice('修改已保存，并记录为新的内容版本。');
+    } catch {
+      setDetailNotice('无法连接后端，修改没有保存。');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function markReady() {
+    if (!result.apiBaseUrl || !selected || !detail) return;
+    setBusy(true);
+    setDetailNotice(null);
     try {
       const response = await fetch(`${result.apiBaseUrl}/api/v1/content/drafts/${selected.id}/ready`, {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ expected_version_number: detail.current_version_number }),
       });
-      if (!response.ok) throw new Error();
+      if (response.status === 409) {
+        setDetailNotice('已有新版本，请重新读取。');
+        await loadDraft(selected, true);
+        return;
+      }
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { detail?: string } | null;
+        setDetailNotice(payload?.detail || '质量门未通过，状态没有改变。');
+        return;
+      }
       const updated = await response.json() as ContentDraftItem;
-      setData((current) => current ? {
+      syncDraft(updated);
+      setDetail((current) => current ? {
         ...current,
-        drafts: current.drafts.map((item) => item.id === updated.id ? updated : item),
+        ...updated,
+        ready_version_number: current.current_version_number,
       } : current);
-      setSelected(updated);
-      setDetail((current) => current ? { ...current, ...updated } : current);
       setNotice('草稿已标记为 Ready；系统仍不会自动发布。');
+      setDetailNotice('已标记为 Ready；系统仍不会自动发布。');
     } catch {
-      setNotice('质量门未通过或后端不可用，状态没有改变。');
+      setDetailNotice('无法连接后端，状态没有改变。');
     } finally {
       setBusy(false);
     }
@@ -241,12 +385,20 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {data.drafts.map((draft) => (
                 <button key={draft.id} type="button" onClick={() => openDraft(draft)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
-                  {draft.quality_status === 'PASSED' ? <ShieldCheck className="size-4 shrink-0 text-emerald-300" aria-hidden="true" /> : <CircleAlert className="size-4 shrink-0 text-amber-300" aria-hidden="true" />}
+                  {draft.status === 'READY' || qualityIsCurrent(draft) ? <ShieldCheck className="size-4 shrink-0 text-emerald-300" aria-hidden="true" /> : <CircleAlert className="size-4 shrink-0 text-amber-300" aria-hidden="true" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{draft.title}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{draft.project_title} · {channelLabels[draft.channel]} · {statusLabels[draft.status]}</p>
                   </div>
-                  <Badge variant="outline" className={qualityClass(draft.quality_status)}>{draft.quality_status === 'PASSED' ? '质量门通过' : '需要修改'}</Badge>
+                  <Badge variant="outline" className={qualityClass(draft.status === 'READY' || qualityIsCurrent(draft) ? 'PASSED' : 'FAILED')}>
+                    {draft.status === 'READY'
+                      ? '已审核 · 未发布'
+                      : qualityIsCurrent(draft)
+                        ? '质量门通过'
+                        : draft.quality_status === 'PASSED'
+                          ? '用户修改待审核'
+                          : '需要修改'}
+                  </Badge>
                   <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
                 </button>
               ))}
@@ -266,20 +418,65 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
         </section>
       </main>
 
-      <Sheet open={selected !== null} onOpenChange={(open) => !open && setSelected(null)}>
+      <Sheet open={selected !== null} onOpenChange={(open) => {
+        if (!open) {
+          detailRequest.current?.abort();
+          setSelected(null);
+          setEditing(false);
+          setEditRequestId(null);
+          setDetailNotice(null);
+        }
+      }}>
         <SheetContent className="flex w-full flex-col sm:max-w-2xl">
           <SheetHeader>
-            <SheetTitle>{selected?.title ?? '草稿详情'}</SheetTitle>
+            <SheetTitle>{editing ? '修改草稿' : (selected?.title ?? '草稿详情')}</SheetTitle>
             <SheetDescription>{selected ? `${channelLabels[selected.channel]} · 测试层级 ${selected.test_level} · 可信度 ${selected.test_confidence} · Persona v${selected.persona_version}` : ''}</SheetDescription>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto px-4 pb-5">
             {detail ? (
               <div className="space-y-5">
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className={qualityClass(detail.quality_status)}>{detail.quality_status === 'PASSED' ? '质量门通过' : '质量门未通过'}</Badge>
-                  <span className="text-xs text-muted-foreground">自动返修 {detail.revision_count}/1</span>
+                  <Badge variant="outline" className={qualityClass(detail.status === 'READY' || qualityIsCurrent(detail) ? 'PASSED' : 'FAILED')}>
+                    {detail.status === 'READY'
+                      ? '已审核 · 未发布'
+                      : qualityIsCurrent(detail)
+                        ? '质量门通过'
+                        : detail.quality_status === 'PASSED'
+                          ? '用户修改待审核'
+                          : '质量门未通过'}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">v{detail.current_version_number} · 自动返修 {detail.revision_count}/1</span>
+                  {!editing && detail.status === 'DRAFT' && detail.quality_status === 'PASSED' ? (
+                    <Button className="ml-auto" size="sm" variant="ghost" onClick={beginEditing}>
+                      <Pencil data-icon="inline-start" />修改
+                    </Button>
+                  ) : null}
                 </div>
-                <article className="whitespace-pre-wrap text-sm leading-7">{detail.body}</article>
+                {detailNotice ? (
+                  <output aria-live="polite" className="block rounded-md border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs text-muted-foreground">
+                    {detailNotice}
+                  </output>
+                ) : null}
+                {detail.current_version_number !== detail.quality_checked_version_number ? (
+                  <p className="text-xs text-amber-200/80">AI 质量检查基于较早版本；当前为用户修改稿。</p>
+                ) : null}
+                {editing ? (
+                  <div className="space-y-4">
+                    <label className="block" htmlFor="content-edit-title">
+                      <span className="mb-2 block text-xs text-muted-foreground">标题</span>
+                      <Input id="content-edit-title" value={editTitle} onChange={(event) => setEditTitle(event.target.value)} maxLength={500} disabled={busy} />
+                    </label>
+                    <label className="block" htmlFor="content-edit-body">
+                      <span className="mb-2 block text-xs text-muted-foreground">正文</span>
+                      <Textarea id="content-edit-body" className="min-h-72 resize-y leading-7" value={editBody} onChange={(event) => setEditBody(event.target.value)} maxLength={50000} disabled={busy} />
+                    </label>
+                  </div>
+                ) : (
+                  <article className="whitespace-pre-wrap text-sm leading-7">{detail.body}</article>
+                )}
+                {!editing && detail.status === 'DRAFT' && detail.quality_status !== 'PASSED' ? (
+                  <Button className="w-full" onClick={beginEditing}><Pencil data-icon="inline-start" />修改草稿</Button>
+                ) : null}
                 <details className="border-t border-border pt-4">
                   <summary className="cursor-pointer text-sm font-medium">质量检查</summary>
                   <div className="mt-3 space-y-2 text-xs text-muted-foreground">
@@ -295,9 +492,73 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                   </div>
                 </details>
                 <details className="border-t border-border pt-4">
-                  <summary className="cursor-pointer text-xs text-muted-foreground">技术详情</summary>
-                  <pre className="mt-3 overflow-x-auto whitespace-pre-wrap text-xs leading-5 text-muted-foreground">{JSON.stringify({ quality: detail.quality_report, evidence: detail.evidence_snapshot }, null, 2)}</pre>
+                  <summary className="cursor-pointer text-sm font-medium">版本历史 · {detail.versions.length}</summary>
+                  <ol className="mt-3 space-y-3">
+                    {[...detail.versions].reverse().map((version) => (
+                      <li key={version.id} className="border-l border-border pl-3">
+                        <p className="text-xs font-medium">v{version.version_number} · {versionKindLabel(version.kind)}</p>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">{version.title}</p>
+                        <time className="mt-1 block font-mono text-[11px] text-muted-foreground" dateTime={version.created_at}>
+                          {new Date(version.created_at).toLocaleString('zh-CN')}
+                        </time>
+                      </li>
+                    ))}
+                  </ol>
                 </details>
+                {detail.learning_events.length ? (
+                  <details className="border-t border-border pt-4">
+                    <summary className="cursor-pointer text-sm font-medium">修改记录 · {detail.learning_events.length}</summary>
+                    <div className="mt-3 space-y-4">
+                      {[...detail.learning_events].reverse().map((event) => {
+                        const title = textPair(event.diff_data.title);
+                        const body = textPair(event.diff_data.body);
+                        const bodyOperations = operationPreview(event.diff_data.body);
+                        return (
+                          <section key={event.id} className="rounded-md border border-border bg-muted/20 p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-xs font-medium">{learningSummary(event.diff_data)}</p>
+                              <time className="shrink-0 font-mono text-[11px] text-muted-foreground" dateTime={event.created_at}>
+                                {new Date(event.created_at).toLocaleDateString('zh-CN')}
+                              </time>
+                            </div>
+                            {title ? (
+                              <div className="mt-3 text-xs leading-5">
+                                <p className="text-muted-foreground">标题</p>
+                                <p className="line-through decoration-amber-300/60">{shortText(title.before)}</p>
+                                <p className="text-emerald-200">{shortText(title.after)}</p>
+                              </div>
+                            ) : null}
+                            {body ? (
+                              <div className="mt-3 grid gap-2 text-xs leading-5 sm:grid-cols-2">
+                                <div>
+                                  <p className="mb-1 text-muted-foreground">修改前 · {body.before.length} 字</p>
+                                  <p>{shortText(body.before)}</p>
+                                </div>
+                                <div>
+                                  <p className="mb-1 text-muted-foreground">修改后 · {body.after.length} 字</p>
+                                  <p>{shortText(body.after)}</p>
+                                </div>
+                              </div>
+                            ) : null}
+                            {!body && bodyOperations.length ? (
+                              <div className="mt-3 space-y-2 text-xs leading-5">
+                                {bodyOperations.map((operation, index) => (
+                                  <div key={index} className="grid gap-2 sm:grid-cols-2">
+                                    <p className="rounded bg-amber-400/[0.05] px-2 py-1 line-through decoration-amber-300/60">{operation.removed ? shortText(operation.removed) : '—'}</p>
+                                    <p className="rounded bg-emerald-400/[0.05] px-2 py-1 text-emerald-200">{operation.added ? shortText(operation.added) : '—'}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                            {event.signal_keys.length ? (
+                              <p className="mt-3 text-[11px] text-muted-foreground">近期偏好信号：{event.signal_keys.map((key) => key.replaceAll('_', ' ')).join(' · ')}</p>
+                            ) : null}
+                          </section>
+                        );
+                      })}
+                    </div>
+                  </details>
+                ) : null}
               </div>
             ) : detailError ? (
               <div className="space-y-3">
@@ -306,7 +567,13 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
               </div>
             ) : <p className="text-sm text-muted-foreground">{detailLoading ? '正在读取草稿证据…' : '请选择草稿。'}</p>}
           </div>
-          {selected?.quality_status === 'PASSED' && selected.status === 'DRAFT' ? (
+          {editing ? (
+            <div className="border-t border-border p-4">
+              <Button className="w-full" onClick={saveEdit} disabled={busy || !editTitle.trim() || !editBody.trim()}>
+                {busy ? '保存中' : '保存修改'}
+              </Button>
+            </div>
+          ) : selected?.quality_status === 'PASSED' && selected.status === 'DRAFT' && detail ? (
             <div className="border-t border-border p-4">
               <Button className="w-full" onClick={markReady} disabled={busy}><CheckCircle2 data-icon="inline-start" />{busy ? '处理中' : '标记为 Ready'}</Button>
             </div>

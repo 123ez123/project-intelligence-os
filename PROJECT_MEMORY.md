@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 7（真实 LLM 内容生成与 Phase 5 真实 Docker 验收待补）**
+**当前实现里程碑：Phase 8（真实用户编辑、真实 LLM 内容生成与 Phase 5 真实 Docker 验收待补）**
 
-X / 小红书证据约束草稿、独立 AI Taste / Fact Gate、最多一次自动返修和 Review Inbox 已实现。当前没有用户真实内容样本，Style Memory / Recent Taste 保持空白；也没有配置用户授权的真实 LLM Key，因此未执行真实付费内容生成。下一开发里程碑是 Phase 8；Phase 5 仍无真实 Docker L2 结果。
+X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门。当前没有用户真实编辑样本，因此不宣称已学会用户的真实偏好；也没有配置用户授权的真实 LLM Key，未执行真实付费内容生成。下一开发里程碑是 Phase 9；Phase 5 仍无真实 Docker L2 结果。
 
 # 5. Current State
 
@@ -78,6 +78,7 @@ X / 小红书证据约束草稿、独立 AI Taste / Fact Gate、最多一次自�
 - Phase 5 实现已完成：L2 闸门、沙箱合同、Evidence/Claim 模型和 Test Lab 渐进详情已建立；真实 Docker 验收待补。
 - Phase 6 已完成：Persona 三层记忆、Voice、Rules、Examples、Suggestion 多证据与人工审批边界已建立。
 - Phase 7 已完成：X / 小红书草稿 Job、固定证据与 Persona 输入、独立 AI Taste / Fact Gate、一次返修上限和 Review Inbox 已建立。
+- Phase 8 已实现：不可变 Content Version、结构化 Diff、幂等 Learning Event、Recent Taste、多草稿 Suggestion 闸门和版本绑定 Ready 已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -103,6 +104,8 @@ X / 小红书证据约束草稿、独立 AI Taste / Fact Gate、最多一次自�
 - Phase 5 后端自动测试已增至 74 项；三道闸门、固定镜像、无网络/无宿主挂载/限资源参数、source 路径与大小拒绝、日志脱敏和 Claim `NOT_TESTED` 边界已通过受控替身验证。
 - Phase 6 后端自动测试已增至 77 项；初始化幂等、空学习层、多证据建议、接受前后版本边界和 Example API 已验证。
 - Phase 7 后端自动测试已增至 82 项；真实空状态、必需输入拒绝、幂等入队、原子领取、不可引用 Claim 边界、L1/C 伪“实测”表述拦截、最多一次返修和干净草稿不循环改写已通过受控 Fake Provider 验证。
+- Phase 8 后端自动测试已增至 87 项；不可变 AI / 用户版本、幂等编辑、过期写入拦截、事实边界、多草稿 Suggestion 闸门和接受前不改长期规则已通过受控测试。
+- Phase 8 前端 Lint / 生产构建、SQLite fresh 升降级、带现有 Ready 草稿的 `0008 -> 0009` 回填和 PostgreSQL 方言 646 行离线 DDL 编译已通过；尚未在真实 PostgreSQL 实例执行。
 
 # 7. Known Issues
 
@@ -119,19 +122,19 @@ X / 小红书证据约束草稿、独立 AI Taste / Fact Gate、最多一次自�
 - V0.1 的 26 项业务验收标准仍有大部分属于 Phase 6–10 及真实 L2 补验收。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 - 用户尚未提供真实历史内容样本；Example Library、Style Memory 和 Recent Taste 的空状态是事实，不用演示数据填充。
-- Phase 6 只建立 Suggestion 存储与人工审批合同；Content Version/Diff、Learning Event 和自动生成 Suggestion 属于 Phase 8。
 - Phase 7 的 Content Provider 链路、严格 Schema、预算和质量门只经过受控 Fake Provider 测试；没有真实 LLM 调用、真实成本或真实 X / 小红书草稿结果。
-- Phase 7 只保存生成原稿和最多一次自动返修结果；尚无用户编辑版本、Diff、Learning Event 或基于修改的自动 Suggestion。
+- 当前没有真实用户草稿修改；Phase 8 的 Version / Diff / Learning / Suggestion 只经过受控测试数据，不得宣称已学会真实用户偏好。
+- Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
 
 # 8. Next Milestone
 
-**Phase 8：Content Version / Diff + Learning Event + Persona Suggestion**
+**Phase 9：RunningHub ImageProvider + Generated Asset**
 
-1. 保存 AI 原稿、用户最终稿和可追踪 Diff，不覆盖 Phase 7 证据快照。
-2. 把用户真实修改记录为 Learning Event，单次修改只影响 Recent Taste。
-3. 多次独立证据才能形成 Persona Suggestion；只有用户接受后才更新长期规则。
-4. 继续保持 Review Inbox 人工审核边界，不提前引入 Phase 9 生图或自动发布。
+1. 实现可替换 `ImageProvider` 的 RunningHub 异步提交、轮询、取回、取消和错误归一。
+2. 保存 Generated Asset 与其来源草稿、版本、Prompt、Provider 任务和成本，不覆盖 Phase 8 内容历史。
+3. GPU 自动预算仍为 ¥0，未批准不提交真实生图任务。
+4. 不引入自动发布；Phase 10 再做完整闭环回归。
 
 # 9. Future Roadmap
 
@@ -238,3 +241,11 @@ V0.1 明确不做：
 - **验证边界**：82 项后端自动测试通过，但 Content 链路使用受控 Fake Provider；真实 LLM 调用尚未执行。
 - **阶段边界**：用户修改 Version / Diff、Learning Event 和自动 Suggestion 属于 Phase 8；RunningHub ImageProvider 属于 Phase 9。
 - **依据**：用户正式需求的 Content Engine / Review / Persona Learning 分阶段边界，以及 `CONTENT_RULES.md`。
+
+## 2026-08-31 — Phase 8 修改先成为证据，不直接改人设
+
+- **决定**：AI 原稿、AI 返修和用户修改全部追加为不可变版本；当前草稿只是可查询投影。
+- **决定**：一次用户修改产生结构化 Diff 和 Learning Event，只进 Recent Taste；长期建议至少需要两个不同草稿的同一白名单信号。
+- **决定**：Suggestion 先进 `PENDING`，只有用户接受才更新长期规则；Ready 和 AI 质量结论都绑定具体版本。
+- **事实边界**：尚无真实用户编辑；当前信号规则和持久化闭环只经受控测试，不宣称已学会真实用户偏好。
+- **依据**：用户正式需求的 Persona Learning、Content Version / Diff、Review Inbox 与人工审批边界。

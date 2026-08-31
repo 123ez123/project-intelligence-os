@@ -192,3 +192,13 @@ class ContentDraftStatus(StrEnum):
 class ContentQualityStatus(StrEnum):
     PASSED = "PASSED"
     FAILED = "FAILED"
+
+
+class ContentVersionKind(StrEnum):
+    AI_ORIGINAL = "AI_ORIGINAL"
+    AI_REVISED = "AI_REVISED"
+    USER_EDIT = "USER_EDIT"
+
+
+class PersonaLearningEventType(StrEnum):
+    CONTENT_EDIT = "CONTENT_EDIT"

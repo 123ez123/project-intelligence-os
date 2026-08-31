@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     Enum,
     ForeignKey,
@@ -25,10 +26,12 @@ from app.core.enums import (
     ContentChannel,
     ContentDraftStatus,
     ContentQualityStatus,
+    ContentVersionKind,
     EvidenceType,
     JobStatus,
     JobType,
     PersonaExampleType,
+    PersonaLearningEventType,
     PersonaSuggestionStatus,
     PersonaSuggestionTarget,
     ProjectStatus,
@@ -689,3 +692,77 @@ class ContentDraft(IdMixin, TimestampMixin, Base):
     quality_prompt_version: Mapped[str] = mapped_column(String(80), nullable=False)
     provider: Mapped[str] = mapped_column(String(120), nullable=False)
     model: Mapped[str | None] = mapped_column(String(200))
+    # Phase 8 将正文编辑变为追加版本；该字段是并发保护游标，0 表示尚未补齐基线版本。
+    current_version_number: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # 质量报告和 Ready 决定都必须绑定到具体版本，不能沿用编辑前的通过状态。
+    quality_checked_version_number: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    ready_version_number: Mapped[int | None] = mapped_column(Integer)
+
+
+class ContentVersion(IdMixin, Base):
+    """内容的不可覆盖版本。
+
+    这张表只允许追加：AI 原稿、AI 自动返修稿和每次用户最终稿都保留。
+    `ContentDraft.title/body` 只是便于列表查询的当前投影，历史真相以本表为准。
+    """
+
+    __tablename__ = "content_versions"
+    __table_args__ = (
+        CheckConstraint("version_number > 0", name="ck_content_versions_positive_number"),
+        UniqueConstraint("draft_id", "version_number", name="uq_content_versions_draft_number"),
+        UniqueConstraint("owner_id", "idempotency_key", name="uq_content_versions_owner_idempotency"),
+        Index("idx_content_versions_draft_created", "draft_id", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    draft_id: Mapped[str] = mapped_column(
+        ForeignKey("content_drafts.id", ondelete="CASCADE"), nullable=False
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[ContentVersionKind] = mapped_column(
+        enum_column(ContentVersionKind, "content_version_kind"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    parent_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("content_versions.id", ondelete="RESTRICT")
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class PersonaLearningEvent(IdMixin, Base):
+    """从一次真实用户编辑得到的追加式学习证据。"""
+
+    __tablename__ = "persona_learning_events"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "idempotency_key", name="uq_learning_events_owner_idempotency"
+        ),
+        UniqueConstraint("to_version_id", name="uq_learning_events_to_version"),
+        Index("idx_learning_events_owner_created", "owner_id", "created_at"),
+        Index("idx_learning_events_draft_created", "draft_id", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    draft_id: Mapped[str] = mapped_column(
+        ForeignKey("content_drafts.id", ondelete="CASCADE"), nullable=False
+    )
+    from_version_id: Mapped[str] = mapped_column(
+        ForeignKey("content_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    to_version_id: Mapped[str] = mapped_column(
+        ForeignKey("content_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    event_type: Mapped[PersonaLearningEventType] = mapped_column(
+        enum_column(PersonaLearningEventType, "persona_learning_event_type"), nullable=False
+    )
+    diff_data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    signal_keys: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

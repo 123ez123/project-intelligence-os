@@ -9,6 +9,7 @@ from app.core.enums import (
     ContentChannel,
     ContentDraftStatus,
     ContentQualityStatus,
+    ContentVersionKind,
     EvidenceType,
     FindingSeverity,
     JobStatus,
@@ -328,6 +329,17 @@ class PersonaSuggestionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class PersonaLearningEventRead(BaseModel):
+    id: str
+    from_version_id: str
+    to_version_id: str
+    diff_data: dict[str, Any]
+    signal_keys: list[str]
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class PersonaWorkspaceResponse(BaseModel):
     initialized: bool
     profile: PersonaProfileRead | None
@@ -335,6 +347,7 @@ class PersonaWorkspaceResponse(BaseModel):
     content_rules: list[ContentRuleRead]
     examples: list[PersonaExampleRead]
     suggestions: list[PersonaSuggestionRead]
+    learning_events: list[PersonaLearningEventRead]
 
 
 class PersonaExampleCreate(BaseModel):
@@ -393,10 +406,35 @@ class ContentDraftSummaryRead(BaseModel):
     title: str
     revision_count: int
     quality_status: ContentQualityStatus
+    current_version_number: int
+    quality_checked_version_number: int
     persona_version: int
     test_level: TestLevel
     test_confidence: TestConfidence
     updated_at: datetime
+
+
+class ContentDraftEditRequest(BaseModel):
+    title: str = Field(min_length=1, max_length=500)
+    body: str = Field(min_length=1, max_length=50_000)
+    base_version_number: int = Field(ge=0)
+    edit_request_id: str = Field(min_length=8, max_length=160, pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class ContentDraftReadyRequest(BaseModel):
+    expected_version_number: int = Field(ge=0)
+
+
+class ContentVersionRead(BaseModel):
+    id: str
+    version_number: int
+    kind: ContentVersionKind
+    title: str
+    body: str
+    parent_version_id: str | None
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
 
 
 class ContentDraftDetailResponse(ContentDraftSummaryRead):
@@ -410,6 +448,10 @@ class ContentDraftDetailResponse(ContentDraftSummaryRead):
     quality_prompt_version: str
     provider: str
     model: str | None
+    quality_checked_version_number: int
+    ready_version_number: int | None
+    versions: list[ContentVersionRead]
+    learning_events: list[PersonaLearningEventRead]
 
 
 class ContentWorkspaceResponse(BaseModel):

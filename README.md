@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 7 已完成：X / 小红书证据约束草稿、独立 AI Taste / Fact Gate 和 Review Inbox 已建立。当前未配置用户授权的真实 LLM Key，因此没有执行真实付费内容生成；Phase 5 的真实 Docker L2 验收也仍待补。
+> Phase 8 已实现：用户修改会追加为不可变内容版本、结构化 Diff 和 Learning Event；长期规则仍只能经多草稿重复证据和用户批准更新。当前没有真实用户编辑样本、真实付费 LLM 内容生成或真实 Docker L2 结果。
 
 ## 开始前必读
 
@@ -36,8 +36,12 @@
 - X / 小红书草稿 Job、Research / Test / Evidence / Persona 固定输入和写作 Provider 成本闸门。
 - 独立 AI Taste / Fact Gate、确定性事实检查、最多一次自动返修和真实 Review Inbox。
 - L1/C 静态核验不得写成“我实测”；质量门通过后也只能人工标记 `READY`，不会自动发布。
+- AI 原稿、AI 返修和用户修改的不可变 Content Version，并发编辑和幂等保存。
+- 结构化 Diff、Learning Event 和 30 天 Recent Taste 信号；一次修改不会改长期 Persona。
+- 同一白名单信号至少来自两个不同草稿才会生成 `PENDING` Suggestion，接受前不改长期规则。
+- Ready 决定绑定具体版本；编辑 Ready 草稿会回到 Draft，`PUBLISHED` 内容不允许直接编辑。
 
-还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、Content Version / Diff、从内容修改生成 Learning Event / Suggestion、RunningHub 生图和自动发布。
+还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、RunningHub 生图和自动发布。
 
 ## 环境需求
 
@@ -120,6 +124,8 @@ uv run --project backend python -m app.cli content-process-drafts --limit 5
 
 Content Worker 会生成草稿、单独检查事实与 AI 味，必要时只返修一次。L1/C 只能写“静态核验”，不能写成“实测”。所有结果只进 Review Inbox，不自动发布。完整合同、已验证项和真实 LLM 未执行边界见 [`docs/PHASE_7_CONTENT_ENGINE.md`](./docs/PHASE_7_CONTENT_ENGINE.md)。
 
+用户在 Content Drawer 中修改草稿后，系统会新增版本、记录 Diff 和 Learning Event，而不会覆盖 AI 原稿。只有两个不同草稿重复出现同一确定性信号才生成待确认 Suggestion；详见 [`docs/PHASE_8_CONTENT_LEARNING.md`](./docs/PHASE_8_CONTENT_LEARNING.md)。
+
 ## 启动
 
 终端 1：
@@ -146,6 +152,8 @@ npm run lint
 uv run --project backend pytest backend/tests
 ```
 
+Phase 8 当前验收：后端 87 项测试通过，前端 Lint / 生产构建通过，SQLite fresh 升降级和带现有 Ready 草稿的 `0008 -> 0009` 回填通过，PostgreSQL 方言离线 DDL 编译通过。真实 PostgreSQL 实例迁移仍未执行。
+
 ## 目录说明
 
 ```text
@@ -161,6 +169,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 7 Content Engine、X / 小红书草稿、AI Taste / Fact Gate 与 Review Inbox 已完成；真实 LLM 内容生成和真实 Docker L2 验收仍待补。
-- 下一步：Phase 8 Content Version / Diff、Learning Event 与基于多次证据的 Persona Suggestion；Phase 9 再实现 RunningHub ImageProvider。
+- 当前：Phase 8 Content Version / Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门已实现；真实用户编辑、真实 LLM 内容生成和真实 Docker L2 验收仍待补。
+- 下一步：Phase 9 RunningHub ImageProvider 与生图资产；Phase 10 再做全链路回归。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

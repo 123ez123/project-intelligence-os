@@ -49,6 +49,7 @@ from app.prompts.content import (
 )
 from app.providers.interfaces import LLMProvider, ProviderUsageResult
 from app.providers.openai_responses import LLMProviderError
+from app.content.learning import initialize_draft_versions
 
 
 TEST_EXPERIENCE_PATTERN = re.compile(
@@ -520,6 +521,8 @@ async def generate_content_draft(
     )
     session.add(record)
     await session.flush()
+    # Phase 8 起生成结果立即进入不可变版本链，不能等到用户编辑时才补历史。
+    await initialize_draft_versions(session, draft=record)
     for step, usage in usage_steps:
         session.add(
             ProviderUsage(
