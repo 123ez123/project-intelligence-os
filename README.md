@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> 现在是 Phase 0：建立文档、工程骨架、基础 Web 工作台、PostgreSQL 数据起点和可持久 Job System。界面中的项目和数据是标明清楚的演示内容，还不是真实采集/实测结果。
+> Phase 1 已完成：已建立可执行的 GitHub 发现基础闭环。当前 Web 界面仍是标明清楚的演示数据，真实数据接入界面属于 Phase 2。
 
 ## 开始前必读
 
@@ -19,8 +19,10 @@
 - FastAPI 应用骨架、健康与就绪检查。
 - PostgreSQL/Supabase 兼容数据模型起点与 Alembic 迁移。
 - 持久 Job 的幂等创建、有限重试和重启恢复逻辑。
+- GitHub 公开仓库搜索、统一 Candidate、确定性去重与指标快照。
+- Fork / Archived / Disabled / 不活跃 / 低信号 / 无关 / Spam 规则过滤及原因保存。
 
-还不可用：真实 GitHub/HN/Reddit 采集、LLM 研究、Telegram、Docker 实测、Persona 学习、内容生成、RunningHub 生图。
+还不可用：自动定时调度、HN/Reddit 采集、LLM 研究、Telegram、Docker 实测、Persona 学习、内容生成、RunningHub 生图。
 
 ## 环境需求
 
@@ -39,7 +41,19 @@ docker compose up -d postgres
 uv run --project backend alembic -c backend/alembic.ini upgrade head
 ```
 
-`.env` 只放本地真实配置，不能提交。Phase 0 不需要任何 LLM、Telegram 或 RunningHub Secret。
+`.env` 只放本地真实配置，不能提交。GitHub Token 可选；不填也能读公开仓库，但官方限额更低。
+
+## 执行一次 GitHub 发现
+
+先启动 PostgreSQL 并升级数据库，然后执行：
+
+```bash
+uv run --project backend python -m app.cli discover-github \
+  --query 'animation in:name,description fork:false archived:false pushed:>=2026-08-01' \
+  --max-results 10
+```
+
+命令会输出 Job ID、成功/失败状态、发现数、过滤数、新建项目数和去重数。同一用户、日期、查询和数量的重复命令会复用同一 Job，不重复采集。
 
 ## 启动
 
@@ -82,6 +96,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 0 底座。
-- 下一步：Phase 1 GitHub Discovery、Project/Source 去重、Metric Snapshot、规则过滤。
+- 当前：Phase 1 GitHub Discovery 基础闭环已完成。
+- 下一步：Phase 2 AI Initial Screening、Research Engine 和真实 Dashboard / Projects 数据。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

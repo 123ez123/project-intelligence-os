@@ -1,0 +1,145 @@
+from datetime import datetime, timezone
+
+import httpx
+import pytest
+
+from app.discovery.github import GitHubClient, GitHubRateLimitError, repository_to_candidate
+
+
+def repository_payload(**overrides):
+    payload = {
+        "id": 123,
+        "name": "ai-animation",
+        "full_name": "example/ai-animation",
+        "html_url": "https://github.com/example/ai-animation",
+        "description": "AI animation workflow",
+        "owner": {"login": "example"},
+        "fork": False,
+        "archived": False,
+        "disabled": False,
+        "stargazers_count": 42,
+        "forks_count": 5,
+        "open_issues_count": 3,
+        "watchers_count": 42,
+        "language": "Python",
+        "license": {"spdx_id": "MIT"},
+        "topics": ["ai", "animation"],
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-08-30T00:00:00Z",
+        "pushed_at": "2026-08-30T00:00:00Z",
+    }
+    payload.update(overrides)
+    return payload
+
+
+@pytest.mark.asyncio
+async def test_search_uses_required_headers_and_maps_repository():
+    seen_request: httpx.Request | None = None
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal seen_request
+        seen_request = request
+        return httpx.Response(
+            200,
+            json={"total_count": 1, "incomplete_results": False, "items": [repository_payload()]},
+            headers={"x-ratelimit-remaining": "59", "x-ratelimit-reset": "1788134400"},
+        )
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport, base_url="https://api.github.test") as http_client:
+        client = GitHubClient(
+            token="test-token",
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        result = await client.search_repositories("ai animation", per_page=10)
+
+    assert seen_request is not None
+    assert seen_request.headers["x-github-api-version"] == "2026-03-10"
+    assert seen_request.headers["authorization"] == "Bearer test-token"
+    assert seen_request.url.params["sort"] == "stars"
+    assert result.rate_limit_remaining == 59
+    candidate = repository_to_candidate(result.repositories[0])
+    assert candidate.source_external_id == "123"
+    assert candidate.license_spdx == "MIT"
+    assert candidate.topics == ("ai", "animation")
+
+
+@pytest.mark.asyncio
+async def test_latest_release_404_means_no_release():
+    transport = httpx.MockTransport(lambda _: httpx.Response(404, json={"message": "Not Found"}))
+    async with httpx.AsyncClient(transport=transport, base_url="https://api.github.test") as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        assert await client.get_latest_release("example/repo") is None
+
+
+@pytest.mark.asyncio
+async def test_server_error_retries_only_to_configured_limit():
+    request_count = 0
+    sleeps: list[float] = []
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal request_count
+        request_count += 1
+        if request_count == 1:
+            return httpx.Response(500, json={"message": "temporary"})
+        return httpx.Response(200, json={"total_count": 0, "incomplete_results": False, "items": []})
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport, base_url="https://api.github.test") as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=1,
+            client=http_client,
+            sleep=fake_sleep,
+        )
+        await client.search_repositories("animation")
+
+    assert request_count == 2
+    assert sleeps == [0.25]
+
+
+@pytest.mark.asyncio
+async def test_rate_limit_is_not_retried_aggressively():
+    request_count = 0
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        nonlocal request_count
+        request_count += 1
+        return httpx.Response(
+            403,
+            json={"message": "rate limit exceeded"},
+            headers={"x-ratelimit-remaining": "0", "retry-after": "120"},
+        )
+
+    transport = httpx.MockTransport(handler)
+    async with httpx.AsyncClient(transport=transport, base_url="https://api.github.test") as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=3,
+            client=http_client,
+        )
+        with pytest.raises(GitHubRateLimitError) as caught:
+            await client.search_repositories("animation")
+
+    assert request_count == 1
+    assert caught.value.retry_after_seconds == 120

@@ -18,7 +18,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.enums import BudgetEventType, JobStatus, JobType, ProjectStatus, SourceType
+from app.core.enums import (
+    BudgetEventType,
+    CandidateStatus,
+    JobStatus,
+    JobType,
+    ProjectStatus,
+    SourceType,
+)
 from app.db.base import Base, IdMixin, TimestampMixin, utc_now
 
 
@@ -48,6 +55,13 @@ class Project(IdMixin, TimestampMixin, Base):
     canonical_url: Mapped[str] = mapped_column(String(2048), nullable=False)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
+    primary_language: Mapped[str | None] = mapped_column(String(100))
+    license_spdx: Mapped[str | None] = mapped_column(String(100))
+    topics: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    repository_created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    repository_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_commit_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    latest_release: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     status: Mapped[ProjectStatus] = mapped_column(
         enum_column(ProjectStatus, "project_status"), default=ProjectStatus.NEW, nullable=False
     )
@@ -78,16 +92,60 @@ class ProjectSource(IdMixin, TimestampMixin, Base):
     author: Mapped[str | None] = mapped_column(String(500))
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    mention_count: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     raw_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
 
     project: Mapped[Project] = relationship(back_populates="sources")
 
 
+class DiscoveryCandidate(IdMixin, TimestampMixin, Base):
+    """保存过滤前的统一 Candidate，包括被过滤的记录。
+
+    如果只保存通过的项目，以后无法回答“为什么这条没进列表”，
+    也无法根据真实错杀调整规则。
+    """
+
+    __tablename__ = "discovery_candidates"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "source", "source_external_id", name="uq_candidates_owner_source_external_id"
+        ),
+        Index("idx_candidates_owner_status_discovered", "owner_id", "status", "discovered_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    project_id: Mapped[str | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    source: Mapped[SourceType] = mapped_column(enum_column(SourceType, "candidate_source_type"), nullable=False)
+    source_external_id: Mapped[str] = mapped_column(String(500), nullable=False)
+    canonical_url: Mapped[str] = mapped_column(String(2048), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text)
+    author: Mapped[str | None] = mapped_column(String(500))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    discovered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+    status: Mapped[CandidateStatus] = mapped_column(
+        enum_column(CandidateStatus, "candidate_status"), default=CandidateStatus.DISCOVERED, nullable=False
+    )
+    filter_reasons: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    filter_version: Mapped[str | None] = mapped_column(String(80))
+    filter_detail: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    raw_metadata: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+
+
 class ProjectMetricSnapshot(IdMixin, Base):
     __tablename__ = "project_metric_snapshots"
-    __table_args__ = (Index("idx_metric_snapshots_project_captured", "project_id", "captured_at"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "collection_job_id", name="uq_metric_snapshots_project_collection_job"
+        ),
+        Index("idx_metric_snapshots_project_captured", "project_id", "captured_at"),
+    )
 
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    collection_job_id: Mapped[str | None] = mapped_column(
+        ForeignKey("system_jobs.id", ondelete="SET NULL")
+    )
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     stars: Mapped[int | None] = mapped_column(Integer)
     forks: Mapped[int | None] = mapped_column(Integer)

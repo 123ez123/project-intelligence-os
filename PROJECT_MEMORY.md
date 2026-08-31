@@ -63,14 +63,15 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前里程碑：Phase 0**
+**当前已完成里程碑：Phase 1**
 
-建立项目文档、工程骨架、基础 UI Shell、PostgreSQL 数据模型起点和可持久 Job System 起点。Phase 0 不接入真实数据源、LLM、Telegram、Docker 测试或 RunningHub。
+GitHub Discovery 基础闭环已建立：真实公开仓库搜索、统一 Candidate、Project/Source 确定性去重、Metric Snapshot、规则过滤与原因记录、发现 Job 幂等与安全重试已实现。下一里程碑是 Phase 2。
 
 # 5. Current State
 
 - 2026-08-31 确认为 Empty Greenfield Project，无历史代码、无 Git 仓库、无旧数据。
 - Phase 0 已完成：长期文档、Web Shell、FastAPI、PostgreSQL/Alembic 基础、可持久 Job 状态机、Provider 合同和自动测试已建立。
+- Phase 1 已完成：GitHub REST Provider、Candidate 规则过滤、Project/ProjectSource 归一化、指标快照和发现 Job 执行入口已建立。
 - 所有 Dashboard 数据都是标记清楚的 Phase 0 演示数据，不可当作真实采集/测试结果。
 
 # 6. Completed
@@ -82,23 +83,28 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Job 幂等创建、状态转移、有限重试和重启恢复已有 4 个自动测试。
 - LLMProvider/ImageProvider 的可替换合同已建立，未接任何真实供应商。
 - 数据库迁移已实际完成一次升级与回退验证；前端构建、Lint、Python 编译和依赖安全审计已通过。
+- GitHub 搜索、必需请求头、Release 补充、限流处理和有限 Provider 重试已实现。
+- 被过滤 Candidate 也会保存原因；重复仓库不重复建 Project，但会记录 `FILTERED_DUPLICATE` 及命中的去重键。
+- 同一发现 Job 重试会更新同一份指标快照，新 Job 才生成新快照。
+- Phase 1 后端自动测试已增至 23 项；Alembic 升级/回退和一次未认证 GitHub 真实只读请求已通过。
 
 # 7. Known Issues
 
-- 尚未接入真实 GitHub / HN / Reddit，也没有运行任何真实项目测试。
+- GitHub 发现当前通过 CLI 手动触发，尚未接 Scheduler；HN / Reddit 也尚未接入。
 - 当前前端是独立演示 Shell，尚未连接 FastAPI 和真实 PostgreSQL 数据。
-- V0.1 的 26 项业务验收标准大部分属于 Phase 1–10，Phase 0 只验收底座。
+- 尚未接入 AI Initial Screening / Research，现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论。
+- 当前开发主机没有 Docker；Phase 1 迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 1 迁移。
+- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 2–10。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 
 # 8. Next Milestone
 
-**Phase 1：GitHub Discovery 基础闭环**
+**Phase 2：AI Initial Screening + Research + 真实工作台**
 
-1. GitHub Candidate 采集。
-2. Project / ProjectSource 归一化与去重。
-3. Metric Snapshot 保存。
-4. Fork、Archived、重复、低信号、无关等程序规则过滤及原因记录。
-5. 发现 Job 的幂等、有限重试、重启恢复测试。
+1. 建立便宜模型初筛与严格结构化输出。
+2. 建立 Research Engine 和事实层级，明确区分 Official Claim / External Evidence / System Inference。
+3. 让 Dashboard / Projects 读取真实后端数据，仍遵守 **Complex system, simple surface**。
+4. 补齐 Provider timeout、错误归一化、用量与预算记录。
 
 # 9. Future Roadmap
 
@@ -123,7 +129,7 @@ V0.1 明确不做：
 - 自动社媒发布、公众号自动发布。
 - 公开注册、公开登录、会员、支付、社区、评论、排行榜、手机 App。
 - 复杂推荐算法、本地大模型、自建 GPU 集群、超前的大规模多租户优化。
-- 当前 Phase 0 还明确不做：任何真实采集、LLM 调用、Telegram 调用、Docker 执行、生图、真实内容生成。
+- 当前 Phase 1 之后仍明确不做：未审批的付费 LLM 调用、Telegram 调用、陌生代码执行、生图、真实内容生成或自动发布。
 
 # 11. Decision Log
 
@@ -151,3 +157,10 @@ V0.1 明确不做：
 
 - **决定**：每页只保留明确焦点，每区最多一个 Primary Action；低频信息和次要操作进更多菜单、Drawer 或二级页，统一先给结论再展开细节。
 - **依据**：用户在 Phase 0 开发中补充并明确要求写入 `DESIGN.md` 的正式 UI / UX 原则。
+
+## 2026-08-31 — Phase 1 确定性去重与规则初值
+
+- **决定**：GitHub repo ID 优先去重，其次是归一化 canonical URL；重复 Candidate 会合并到既有 Project，同时保存 `FILTERED_DUPLICATE` 和实际命中键，不丢失可追踪性。
+- **决定**：同一 Discovery Job 的指标快照以 `(project_id, collection_job_id)` 幂等；Job 重试不制造假趋势。
+- **决定**：Phase 1 初始规则为 fork / archived / disabled 直接过滤，730 天未推送视为不活跃；无关且低于 25 stars 过滤；超过 14 天、低于 2 stars、0 fork 且无描述视为低信号。
+- **边界**：上述阈值是根据已确认 Discovery Profile 建立的可测试初始假设，尚没有用户标注数据证明其最优；后续必须根据错杀/放过数据调整。

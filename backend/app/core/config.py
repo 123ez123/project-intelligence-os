@@ -25,11 +25,21 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     web_origin: str = "http://localhost:3000"
     database_url: str = "postgresql+asyncpg://project_intelligence:change_me_for_local_development@localhost:5432/project_intelligence"
+    app_owner_email: str = "owner@local.project-intelligence"
+    app_owner_display_name: str = "Owner"
 
     job_default_max_retries: int = Field(default=2, ge=0, le=10)
     job_lease_timeout_seconds: int = Field(default=900, ge=30, le=86400)
     daily_ai_budget_cny: float = Field(default=10.0, ge=0)
     daily_gpu_budget_cny: float = Field(default=0.0, ge=0)
+
+    github_token: str | None = None
+    github_api_base_url: str = "https://api.github.com"
+    github_api_version: str = "2026-03-10"
+    github_request_timeout_seconds: int = Field(default=20, ge=1, le=120)
+    github_max_retries: int = Field(default=2, ge=0, le=5)
+    github_discovery_max_results: int = Field(default=30, ge=1, le=100)
+    github_inactive_days: int = Field(default=730, ge=30, le=3650)
 
     @property
     def is_development(self) -> bool:
@@ -39,4 +49,3 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

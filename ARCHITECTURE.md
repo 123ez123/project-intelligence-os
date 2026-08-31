@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 0 不接入真实 Provider，不执行陌生代码。
+- Phase 1 已接入只读 GitHub REST Provider；仍不执行任何陌生代码。
 
 ## 2. Proposed Architecture
 
@@ -106,6 +106,8 @@ Telegram Bot                 Web Workspace (React / Vinext)
 - 去重顺序：GitHub repo ID → canonical URL → normalized repository URL → domain → 有必要才用标题相似度。
 - 多源重复不丢弃，聚合为 `mentions_count / sources_count / recent_mentions` 趋势信号。
 - 程序规则过滤必须保存明确原因，然后才进 AI Initial Screening。
+- Phase 1 GitHub adapter 使用官方 REST Search，携带版本头，串行请求。公开仓库可不带 Token，但必须读取限流响应头并在 403/429 时停止紧密重试。
+- 搜索页的 Candidate 先全部落库，再对通过规则的项目串行补充 latest release；即使 Release 限流，已获得的搜索结果也不丢失。
 
 ### Research
 
@@ -158,6 +160,15 @@ Telegram Bot                 Web Workspace (React / Vinext)
 | `provider_usage` | Provider 用量和成本 | provider/model/tokens/cost/reference |
 | `budget_events` | 预算预留/消耗/释放/调整 | user_id + event time |
 
+### Phase 1 增量
+
+| 表 / 字段 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `discovery_candidates` | 保存过滤前 Candidate 及原因 | `(owner_id, source, source_external_id)` 唯一 |
+| `projects` repository metadata | 语言、License、Topics、仓库时间、latest release | 仍以 owner + canonical URL 唯一 |
+| `project_sources` seen fields | 最近发现时间与来源计数 | 确定性 source external ID 唯一 |
+| `project_metric_snapshots.collection_job_id` | 防止 Job 重试重复快照 | `(project_id, collection_job_id)` 唯一 |
+
 ### 后续按 Phase 建表
 
 - Phase 2：`project_analysis`、`project_claims`。
@@ -176,6 +187,7 @@ Telegram Bot                 Web Workspace (React / Vinext)
 - `GET /api/v1/system/overview`：Web Shell 的可扩展摘要合同（后续接真实数据）。
 - `POST /api/v1/jobs`：内部/受控创建 Job，必须带 request_id/dedupe_key。
 - `GET /api/v1/jobs/{id}`：查看持久 Job 状态。
+- `python -m app.cli discover-github --query ...`：Phase 1 受控手动执行入口；同用户/日期/查询/数量共用幂等 Job。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -217,3 +229,10 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 5. 建立 Job 幂等创建、状态转移、有限重试与重启恢复服务。
 6. 测试 Job 幂等、重试和恢复；构建前端；扫描 Secret 与无关修改。
 
+## 10. Phase 1 Implemented Boundary
+
+1. GitHub Search / latest release Provider，请求头、timeout、有限重试和限流归一化。
+2. 统一 Candidate 与可版本化的规则 FilterDecision。
+3. Project / ProjectSource 按 repo ID 和 canonical URL 去重，被过滤 Candidate 仍保存。
+4. 指标快照与 Discovery Job 关联，防止重试制造重复趋势。
+5. CLI 是当前手动入口；Scheduler、真实 Web 列表、HN/Reddit 和 AI 初筛不在本阶段内。

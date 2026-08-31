@@ -1,0 +1,275 @@
+import asyncio
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Awaitable, Callable
+from urllib.parse import quote
+
+import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from app.core.enums import SourceType
+from app.discovery.candidates import Candidate
+
+
+class GitHubAPIError(RuntimeError):
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class GitHubRateLimitError(GitHubAPIError):
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int = 429,
+        retry_after_seconds: int | None = None,
+    ) -> None:
+        super().__init__(message, status_code=status_code)
+        self.retry_after_seconds = retry_after_seconds
+
+
+class GitHubOwner(BaseModel):
+    login: str
+
+
+class GitHubLicense(BaseModel):
+    spdx_id: str | None = None
+
+
+class GitHubRepository(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    name: str
+    full_name: str
+    html_url: str
+    description: str | None = None
+    owner: GitHubOwner
+    fork: bool = False
+    archived: bool = False
+    disabled: bool = False
+    stargazers_count: int = 0
+    forks_count: int = 0
+    open_issues_count: int = 0
+    watchers_count: int = 0
+    language: str | None = None
+    license: GitHubLicense | None = None
+    topics: list[str] = Field(default_factory=list)
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    pushed_at: datetime | None = None
+
+
+class GitHubSearchPayload(BaseModel):
+    total_count: int
+    incomplete_results: bool = False
+    items: list[GitHubRepository]
+
+
+class GitHubRelease(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: int
+    tag_name: str
+    name: str | None = None
+    html_url: str
+    draft: bool = False
+    prerelease: bool = False
+    published_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class GitHubSearchResult:
+    repositories: list[GitHubRepository]
+    total_count: int
+    incomplete_results: bool
+    rate_limit_remaining: int | None
+    rate_limit_reset_at: datetime | None
+
+
+def _optional_int(value: str | None) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
+
+
+class GitHubClient:
+    """GitHub REST API 适配器。
+
+    不在这里无限重试。对 403/429 返回可追踪限流错误，
+    让 Job 系统稍后重排，避免持续请求导致 GitHub 禁用集成。
+    """
+
+    def __init__(
+        self,
+        *,
+        token: str | None,
+        api_base_url: str,
+        api_version: str,
+        timeout_seconds: int,
+        max_retries: int,
+        client: httpx.AsyncClient | None = None,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    ) -> None:
+        self.max_retries = max_retries
+        self._sleep = sleep
+        self._owns_client = client is None
+
+        self._headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": api_version,
+            "User-Agent": "project-intelligence-os/0.1",
+        }
+        if token:
+            self._headers["Authorization"] = f"Bearer {token}"
+
+        self._client = client or httpx.AsyncClient(
+            base_url=api_base_url.rstrip("/"),
+            headers=self._headers,
+            timeout=httpx.Timeout(timeout_seconds),
+            follow_redirects=True,
+        )
+
+    async def close(self) -> None:
+        if self._owns_client:
+            await self._client.aclose()
+
+    async def __aenter__(self) -> "GitHubClient":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        await self.close()
+
+    async def _request_json(
+        self,
+        path: str,
+        *,
+        params: dict[str, str | int] | None = None,
+        allow_not_found: bool = False,
+    ) -> tuple[dict[str, Any] | None, httpx.Headers]:
+        for attempt in range(self.max_retries + 1):
+            try:
+                # 即使测试或上层注入了 AsyncClient，也不能丢掉 GitHub 要求的请求头。
+                response = await self._client.get(path, params=params, headers=self._headers)
+            except httpx.TransportError as exc:
+                if attempt >= self.max_retries:
+                    raise GitHubAPIError(f"GitHub transport error: {exc}") from exc
+                await self._sleep(0.25 * (2**attempt))
+                continue
+
+            if response.status_code == 404 and allow_not_found:
+                return None, response.headers
+
+            if response.status_code in {403, 429}:
+                remaining = _optional_int(response.headers.get("x-ratelimit-remaining"))
+                retry_after = _optional_int(response.headers.get("retry-after"))
+                reset_epoch = _optional_int(response.headers.get("x-ratelimit-reset"))
+                if retry_after is None and remaining == 0 and reset_epoch is not None:
+                    retry_after = max(0, reset_epoch - int(datetime.now(timezone.utc).timestamp()))
+                raise GitHubRateLimitError(
+                    "GitHub rate limit reached",
+                    status_code=response.status_code,
+                    retry_after_seconds=retry_after,
+                )
+
+            if 500 <= response.status_code < 600:
+                if attempt >= self.max_retries:
+                    raise GitHubAPIError(
+                        f"GitHub server error after retries: {response.status_code}",
+                        status_code=response.status_code,
+                    )
+                await self._sleep(0.25 * (2**attempt))
+                continue
+
+            if response.is_error:
+                message = "GitHub API request failed"
+                try:
+                    message = str(response.json().get("message") or message)
+                except (ValueError, AttributeError):
+                    pass
+                raise GitHubAPIError(message, status_code=response.status_code)
+
+            return response.json(), response.headers
+
+        raise GitHubAPIError("GitHub request failed without a response")
+
+    async def search_repositories(
+        self,
+        query: str,
+        *,
+        per_page: int = 30,
+        page: int = 1,
+    ) -> GitHubSearchResult:
+        payload, headers = await self._request_json(
+            "/search/repositories",
+            params={
+                "q": query,
+                "sort": "stars",
+                "order": "desc",
+                "per_page": min(max(per_page, 1), 100),
+                "page": max(page, 1),
+            },
+        )
+        try:
+            parsed = GitHubSearchPayload.model_validate(payload)
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub search response schema is invalid") from exc
+        reset_epoch = _optional_int(headers.get("x-ratelimit-reset"))
+        reset_at = datetime.fromtimestamp(reset_epoch, tz=timezone.utc) if reset_epoch else None
+        return GitHubSearchResult(
+            repositories=parsed.items,
+            total_count=parsed.total_count,
+            incomplete_results=parsed.incomplete_results,
+            rate_limit_remaining=_optional_int(headers.get("x-ratelimit-remaining")),
+            rate_limit_reset_at=reset_at,
+        )
+
+    async def get_latest_release(self, full_name: str) -> dict[str, Any] | None:
+        owner, separator, repository = full_name.partition("/")
+        if not separator or not owner or not repository:
+            raise GitHubAPIError(f"Invalid GitHub repository name: {full_name}")
+        path = f"/repos/{quote(owner, safe='')}/{quote(repository, safe='')}/releases/latest"
+        payload, _ = await self._request_json(path, allow_not_found=True)
+        if payload is None:
+            return None
+        try:
+            release = GitHubRelease.model_validate(payload)
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub release response schema is invalid") from exc
+        return release.model_dump(mode="json")
+
+
+def repository_to_candidate(
+    repository: GitHubRepository,
+    *,
+    discovered_at: datetime | None = None,
+) -> Candidate:
+    current = discovered_at or datetime.now(timezone.utc)
+    return Candidate(
+        source=SourceType.GITHUB,
+        source_external_id=str(repository.id),
+        canonical_url=repository.html_url,
+        title=repository.full_name,
+        description=repository.description,
+        author=repository.owner.login,
+        published_at=repository.created_at,
+        discovered_at=current,
+        raw_metadata=repository.model_dump(mode="json"),
+        is_fork=repository.fork,
+        archived=repository.archived,
+        disabled=repository.disabled,
+        stars=repository.stargazers_count,
+        forks=repository.forks_count,
+        open_issues=repository.open_issues_count,
+        watchers=repository.watchers_count,
+        primary_language=repository.language,
+        license_spdx=repository.license.spdx_id if repository.license else None,
+        topics=tuple(repository.topics),
+        repository_created_at=repository.created_at,
+        repository_updated_at=repository.updated_at,
+        last_commit_at=repository.pushed_at,
+    )

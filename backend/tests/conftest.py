@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import StaticPool
 
 from app.db.base import Base
+from app.db.models import User
 
 
 @pytest_asyncio.fixture
@@ -21,3 +22,11 @@ async def session() -> AsyncSession:
 
     await engine.dispose()
 
+
+@pytest_asyncio.fixture
+async def owner(session: AsyncSession) -> User:
+    user = User(email="owner@example.com", display_name="Test Owner")
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return user
