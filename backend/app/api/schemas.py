@@ -127,3 +127,9 @@ class DashboardResponse(BaseModel):
     provider_configured: bool
     top_projects: list[ProjectListItem]
     latest_job: LatestJobSummary | None
+
+
+class TelegramWebhookResponse(BaseModel):
+    accepted: bool
+    reused: bool
+    intent: str | None

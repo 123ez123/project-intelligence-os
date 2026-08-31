@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 2 已接入只读 GitHub REST 研究材料、OpenAI Responses 结构化输出和真实 Web 工作台；仍不执行任何陌生代码。
+- Phase 3 已在 GitHub/AI/Web 闭环上增加 Telegram Digest、幂等 Webhook、Outbox 和公开 GitHub URL Research；仍不执行任何陌生代码。
 
 ## 2. Proposed Architecture
 
@@ -144,6 +144,10 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 
 - Webhook 使用 Telegram update ID 作 dedupe key，重复 webhook 不重复创建付费 Job。
 - Bot action 只提交后端 Service/Job，不自己复制业务逻辑。
+- Webhook 必须同时通过 `X-Telegram-Bot-Api-Secret-Token` 和单 chat allowlist；未授权 chat 在落库前拒绝。
+- Webhook 只做快速解析、状态更新和入队；GitHub 读取、AI 研究和 Telegram 发送由独立 Worker/Outbox 执行。
+- Daily Digest 只选已初筛且相关的项目，保存当日项目顺序，让“收藏第二个”能确定映射。
+- `TEST_ORDINAL` 和内容指令在安全/内容阶段完成前只返回未执行说明，不提前越权。
 
 ### Cost Guard
 
@@ -183,13 +187,20 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 | `research_reports` | 结构化研究与 source catalog 快照 | job_id 唯一 |
 | `research_evidence` | 报告结论的事实层和来源 | report_id + evidence_type 索引 |
 
+### Phase 3 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `telegram_updates` | 原始/归一化 update、意图和处理结果 | update_id 唯一 |
+| `telegram_outbox` | 待发回复、有限尝试和 Provider message id | dedupe_key 唯一 |
+| `telegram_digests` | 每日 Top 5 文本和序号到 Project 的映射 | owner + chat + date 唯一 |
+
 ### 后续按 Phase 建表
 
 - Phase 4/5：`test_runs`、`test_artifacts`、`claim_verifications`。
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
 - Phase 6/8：`persona_profiles`、`voice_preferences`、`persona_learning_events`、`persona_suggestions`。
 - Phase 7/8/9：`content_drafts`、`content_versions`、`published_content`、`generated_assets`。
-- Phase 3：`telegram_actions`。
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
@@ -204,6 +215,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `python -m app.cli screen-project --project-id ...`：低成本初筛，事前预算闸门。
 - `python -m app.cli research-project --project-id ...`：证据约束研究，事前预算闸门。
 - `GET /api/v1/dashboard`、`GET /api/v1/projects`、`GET /api/v1/projects/{id}` 和项目 action：Phase 2 真实 Web 数据合同。
+- `POST /api/v1/telegram/webhook`：Phase 3 Telegram 验签、allowlist 和 update 幂等入口。
+- `telegram-digest / telegram-process-research / telegram-send-outbox / telegram-set-webhook`：Phase 3 可调度的单次执行入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -260,3 +273,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. 付费 Job 先预留预算、后调用、再结算；限流、Provider 失败、格式错误和未知异常分别收敛。
 4. Dashboard / Projects 只显示真实 API 数据；列表保持简洁，详细报告和证据进右侧 Drawer。
 5. Scheduler、Telegram、真实代码测试、Persona 和内容生成仍不在本阶段。
+
+## 12. Phase 3 Implemented Boundary
+
+1. Telegram update 验签 + allowlist + 数据库唯一键共同防止伪造和重复执行。
+2. Digest 不拿未初筛项目凑 Top 5；序号动作基于保存的 Digest 快照。
+3. GitHub URL 先入队，Worker 取官方 API 真实数据再进 AI 子 Job；付费子 Job 仍经过 Phase 2 预算闸门。
+4. 回复先入 Outbox，Provider 发送限流时当次停止，单条消息最多尝试 3 次。
+5. 普通网页 URL、真实测试、内容生成和内置常驻 Scheduler 不在本阶段。

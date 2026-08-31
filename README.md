@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 2 已完成：GitHub 真实发现、AI 初筛、证据约束研究、成本闸门与真实 Dashboard / Projects 已建立。
+> Phase 3 已完成：除 GitHub 发现、AI 初筛、证据研究和真实工作台外，已建立 Telegram Daily Digest、遥控和 GitHub URL Research。
 
 ## 开始前必读
 
@@ -24,8 +24,11 @@
 - 严格 Schema 的 AI 初筛和证据约束研究。
 - OpenAI Responses Provider 适配、有限重试、用量记录和每日 ¥10 预算闸门。
 - 读取真实 FastAPI 数据的 Dashboard / Projects / 详情 Drawer。
+- Telegram webhook 验签、单 chat allowlist、重复 update 幂等和 Outbox。
+- 只推荐已完成初筛项目的每日 Top 5 Digest。
+- Telegram 自然语言序号操作和公开 GitHub URL 受控研究入口。
 
-还不可用：自动定时调度、HN/Reddit 采集、Telegram、Docker 实测、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，界面会如实显示“待初筛”。
+还不可用：内置常驻 Scheduler、HN/Reddit 采集、普通网页 URL 研究、Docker 实测、Persona 学习、内容生成、RunningHub 生图。未配置 LLM Key 时，系统会如实显示待配置，不发起付费请求。
 
 ## 环境需求
 
@@ -71,6 +74,18 @@ uv run --project backend python -m app.cli research-project --project-id <projec
 
 系统会先预留成本；超过当日 AI 预算时不调用付费 Provider。
 
+## Telegram 遥控
+
+配置 Bot Token、单一允许的 chat id 和 webhook secret 后，可使用：
+
+```bash
+uv run --project backend python -m app.cli telegram-digest
+uv run --project backend python -m app.cli telegram-process-research --limit 10
+uv run --project backend python -m app.cli telegram-send-outbox --limit 20
+```
+
+详细安全配置和 webhook 步骤见 [`docs/PHASE_3_TELEGRAM_REMOTE.md`](./docs/PHASE_3_TELEGRAM_REMOTE.md)。
+
 ## 启动
 
 终端 1：
@@ -112,6 +127,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 2 AI Initial Screening、Research Engine 和真实 Dashboard / Projects 已完成。
-- 下一步：Phase 3 Telegram Daily Digest、URL Research 和自然语言遥控起点。
+- 当前：Phase 3 Telegram Daily Digest、GitHub URL Research 和自然语言遥控起点已完成。
+- 下一步：Phase 4 Test Lab L1 与 Security Policy。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

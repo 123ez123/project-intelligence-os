@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -27,6 +27,8 @@ from app.core.enums import (
     ProjectStatus,
     ScreeningDecision,
     SourceType,
+    TelegramOutboxStatus,
+    TelegramUpdateStatus,
 )
 from app.db.base import Base, IdMixin, TimestampMixin, utc_now
 
@@ -299,3 +301,71 @@ class BudgetEvent(IdMixin, Base):
     job_id: Mapped[str | None] = mapped_column(ForeignKey("system_jobs.id", ondelete="SET NULL"))
     reason: Mapped[str] = mapped_column(String(500), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class TelegramUpdate(IdMixin, TimestampMixin, Base):
+    __tablename__ = "telegram_updates"
+    __table_args__ = (
+        UniqueConstraint("update_id", name="uq_telegram_updates_update_id"),
+        Index("idx_telegram_updates_status_created", "status", "created_at"),
+    )
+
+    update_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    chat_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    sender_id: Mapped[str | None] = mapped_column(String(120))
+    message_text: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[TelegramUpdateStatus] = mapped_column(
+        enum_column(TelegramUpdateStatus, "telegram_update_status"),
+        default=TelegramUpdateStatus.RECEIVED,
+        nullable=False,
+    )
+    intent: Mapped[str | None] = mapped_column(String(80))
+    raw_payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class TelegramOutbox(IdMixin, TimestampMixin, Base):
+    __tablename__ = "telegram_outbox"
+    __table_args__ = (
+        UniqueConstraint("dedupe_key", name="uq_telegram_outbox_dedupe_key"),
+        Index("idx_telegram_outbox_status_created", "status", "created_at"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    update_record_id: Mapped[str | None] = mapped_column(
+        ForeignKey("telegram_updates.id", ondelete="SET NULL")
+    )
+    chat_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    reply_markup: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    status: Mapped[TelegramOutboxStatus] = mapped_column(
+        enum_column(TelegramOutboxStatus, "telegram_outbox_status"),
+        default=TelegramOutboxStatus.PENDING,
+        nullable=False,
+    )
+    attempt_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    provider_message_id: Mapped[str | None] = mapped_column(String(120))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TelegramDigest(IdMixin, TimestampMixin, Base):
+    __tablename__ = "telegram_digests"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_id", "chat_id", "digest_date", name="uq_telegram_digests_owner_chat_date"
+        ),
+        Index("idx_telegram_digests_owner_date", "owner_id", "digest_date"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    chat_id: Mapped[str] = mapped_column(String(120), nullable=False)
+    digest_date: Mapped[date] = mapped_column(nullable=False)
+    project_ids: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    digest_text: Mapped[str] = mapped_column(Text, nullable=False)
+    outbox_id: Mapped[str | None] = mapped_column(
+        ForeignKey("telegram_outbox.id", ondelete="SET NULL")
+    )

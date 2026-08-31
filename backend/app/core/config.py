@@ -55,6 +55,13 @@ class Settings(BaseSettings):
     openai_input_cost_cny_per_million: float = Field(default=0, ge=0)
     openai_output_cost_cny_per_million: float = Field(default=0, ge=0)
 
+    telegram_bot_token: str | None = None
+    telegram_allowed_chat_id: str | None = None
+    telegram_webhook_secret: str | None = None
+    telegram_api_base_url: str = "https://api.telegram.org"
+    telegram_request_timeout_seconds: int = Field(default=15, ge=1, le=120)
+    telegram_max_retries: int = Field(default=1, ge=0, le=3)
+
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() == "development"

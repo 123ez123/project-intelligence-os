@@ -1,0 +1,318 @@
+import secrets
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.project_queries import dashboard_counts
+from app.core.enums import (
+    JobType,
+    ProjectStatus,
+    TelegramIntent,
+    TelegramUpdateStatus,
+)
+from app.db.models import Project, TelegramDigest, TelegramUpdate
+from app.jobs.service import create_job
+from app.telegram_bot.digest import ensure_daily_digest
+from app.telegram_bot.intents import ParsedIntent, parse_intent
+from app.telegram_bot.outbox import queue_outbox
+from app.telegram_bot.schemas import TelegramUpdatePayload
+from app.users.service import ensure_owner
+
+
+class TelegramWebhookUnauthorized(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class TelegramIngestResult:
+    update_record_id: str
+    reused: bool
+    intent: TelegramIntent | None
+
+
+def verify_webhook_secret(received: str | None, expected: str) -> None:
+    if not received or not secrets.compare_digest(received, expected):
+        raise TelegramWebhookUnauthorized("Telegram webhook secret is invalid")
+
+
+async def _latest_digest_project(
+    session: AsyncSession,
+    *,
+    owner_id: str,
+    chat_id: str,
+    ordinal: int,
+) -> Project | None:
+    digest = await session.scalar(
+        select(TelegramDigest)
+        .where(TelegramDigest.owner_id == owner_id, TelegramDigest.chat_id == chat_id)
+        .order_by(TelegramDigest.digest_date.desc(), TelegramDigest.created_at.desc())
+        .limit(1)
+    )
+    if digest is None or ordinal < 1 or ordinal > len(digest.project_ids):
+        return None
+    return await session.get(Project, digest.project_ids[ordinal - 1])
+
+
+async def _reply(
+    session: AsyncSession,
+    *,
+    owner_id: str,
+    chat_id: str,
+    update: TelegramUpdate,
+    text: str,
+) -> str:
+    outbox = await queue_outbox(
+        session,
+        owner_id=owner_id,
+        chat_id=chat_id,
+        update_record_id=update.id,
+        dedupe_key=f"telegram:update:{update.update_id}:reply",
+        text=text,
+    )
+    return outbox.id
+
+
+async def _handle_intent(
+    session: AsyncSession,
+    *,
+    owner_id: str,
+    chat_id: str,
+    update: TelegramUpdate,
+    parsed: ParsedIntent,
+    daily_budget_cny: Decimal,
+    research_reserve_cny: Decimal,
+) -> dict:
+    if parsed.intent == TelegramIntent.TODAY_DIGEST:
+        digest = await ensure_daily_digest(session, owner_id=owner_id, chat_id=chat_id)
+        outbox_id = digest.outbox.id
+        if not digest.created:
+            outbox_id = await _reply(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                update=update,
+                text=digest.digest.digest_text,
+            )
+        return {"digest_id": digest.digest.id, "outbox_id": outbox_id}
+
+    if parsed.intent == TelegramIntent.SYSTEM_STATUS:
+        counts = await dashboard_counts(
+            session,
+            owner_id=owner_id,
+            daily_budget_cny=daily_budget_cny,
+        )
+        text = (
+            "系统状态\n\n"
+            f"今日发现：{counts['discovered_today']}\n"
+            f"今日完成：{counts['completed_today']}\n"
+            f"待批准：{counts['waiting_approval']}\n"
+            f"AI 成本：¥{counts['daily_cost_cny']} / ¥{counts['daily_budget_cny']}"
+        )
+        return {
+            "outbox_id": await _reply(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                update=update,
+                text=text,
+            )
+        }
+
+    if parsed.intent == TelegramIntent.URL_RESEARCH and parsed.url:
+        job = await create_job(
+            session,
+            job_type=JobType.RESEARCH,
+            request_id=f"telegram-update-{update.update_id}",
+            dedupe_key=f"telegram:url-research:{update.update_id}",
+            payload={
+                "kind": "TELEGRAM_URL_RESEARCH",
+                "url": parsed.url,
+                "chat_id": chat_id,
+                "telegram_update_id": update.update_id,
+            },
+            owner_id=owner_id,
+            estimated_cost_cny=research_reserve_cny,
+        )
+        text = "已收到 GitHub 项目链接，已进入受控研究队列。"
+        return {
+            "job_id": job.job.id,
+            "outbox_id": await _reply(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                update=update,
+                text=text,
+            ),
+        }
+
+    if parsed.ordinal is not None:
+        project = await _latest_digest_project(
+            session,
+            owner_id=owner_id,
+            chat_id=chat_id,
+            ordinal=parsed.ordinal,
+        )
+        if project is None:
+            text = "找不到这个序号。请先发“今天有什么值得看的？”"
+            return {
+                "outbox_id": await _reply(
+                    session,
+                    owner_id=owner_id,
+                    chat_id=chat_id,
+                    update=update,
+                    text=text,
+                )
+            }
+
+        if parsed.intent == TelegramIntent.SAVE_ORDINAL:
+            project.status = ProjectStatus.SAVED
+            project.favorite = True
+            text = f"已收藏：{project.title}"
+        elif parsed.intent == TelegramIntent.IGNORE_ORDINAL:
+            project.status = ProjectStatus.IGNORED
+            project.favorite = False
+            text = f"已忽略：{project.title}"
+        elif parsed.intent == TelegramIntent.RESEARCH_ORDINAL:
+            job = await create_job(
+                session,
+                job_type=JobType.RESEARCH,
+                request_id=f"telegram-research-{update.update_id}",
+                dedupe_key=f"telegram:project-research:{update.update_id}",
+                payload={
+                    "kind": "TELEGRAM_PROJECT_RESEARCH",
+                    "project_id": project.id,
+                    "chat_id": chat_id,
+                    "telegram_update_id": update.update_id,
+                },
+                owner_id=owner_id,
+                estimated_cost_cny=research_reserve_cny,
+            )
+            text = f"已将 {project.title} 加入研究队列。"
+            return {
+                "project_id": project.id,
+                "job_id": job.job.id,
+                "outbox_id": await _reply(
+                    session,
+                    owner_id=owner_id,
+                    chat_id=chat_id,
+                    update=update,
+                    text=text,
+                ),
+            }
+        elif parsed.intent == TelegramIntent.TEST_ORDINAL:
+            text = "测试安全闸门将在 Phase 4 建立，本次没有执行任何代码。"
+        else:
+            text = "内容生成尚未开放，本次没有生成或发布内容。"
+        return {
+            "project_id": project.id,
+            "outbox_id": await _reply(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                update=update,
+                text=text,
+            ),
+        }
+
+    help_text = (
+        "我现在可以：\n"
+        "• 查看今日推荐\n"
+        "• 深扒、收藏或忽略 Digest 中的某个项目\n"
+        "• 查看系统状态\n"
+        "• 接收公开 GitHub 仓库 URL\n\n"
+        "其他网页 URL、真实测试和内容生成尚未开放，不会偷偷执行。"
+    )
+    return {
+        "outbox_id": await _reply(
+            session,
+            owner_id=owner_id,
+            chat_id=chat_id,
+            update=update,
+            text=help_text,
+        )
+    }
+
+
+async def ingest_update(
+    session: AsyncSession,
+    *,
+    payload: TelegramUpdatePayload,
+    raw_payload: dict,
+    allowed_chat_id: str,
+    owner_email: str,
+    owner_display_name: str,
+    daily_budget_cny: Decimal,
+    research_reserve_cny: Decimal,
+) -> TelegramIngestResult:
+    message = payload.message
+    if message is None or str(message.chat.id) != allowed_chat_id:
+        raise TelegramWebhookUnauthorized("Telegram chat is not allowed")
+
+    existing = await session.scalar(
+        select(TelegramUpdate).where(TelegramUpdate.update_id == payload.update_id)
+    )
+    if existing is not None:
+        return TelegramIngestResult(
+            update_record_id=existing.id,
+            reused=True,
+            intent=TelegramIntent(existing.intent) if existing.intent else None,
+        )
+
+    owner = await ensure_owner(session, email=owner_email, display_name=owner_display_name)
+    update = TelegramUpdate(
+        update_id=payload.update_id,
+        owner_id=owner.id,
+        chat_id=allowed_chat_id,
+        sender_id=str(message.from_user.id) if message.from_user else None,
+        message_text=message.text,
+        raw_payload=raw_payload,
+    )
+    session.add(update)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # Telegram 会重试 webhook，并发请求最后由数据库唯一键收敛。
+        await session.rollback()
+        existing = await session.scalar(
+            select(TelegramUpdate).where(TelegramUpdate.update_id == payload.update_id)
+        )
+        if existing is None:
+            raise
+        return TelegramIngestResult(
+            update_record_id=existing.id,
+            reused=True,
+            intent=TelegramIntent(existing.intent) if existing.intent else None,
+        )
+    await session.refresh(update)
+
+    parsed = parse_intent(message.text)
+    update.intent = parsed.intent.value
+    try:
+        update.result = await _handle_intent(
+            session,
+            owner_id=owner.id,
+            chat_id=allowed_chat_id,
+            update=update,
+            parsed=parsed,
+            daily_budget_cny=daily_budget_cny,
+            research_reserve_cny=research_reserve_cny,
+        )
+        update.status = TelegramUpdateStatus.PROCESSED
+        await session.commit()
+    except Exception as exc:
+        await session.rollback()
+        saved = await session.get(TelegramUpdate, update.id)
+        if saved is not None:
+            saved.status = TelegramUpdateStatus.FAILED
+            saved.error_message = "Telegram update processing failed; inspect server logs"
+            await session.commit()
+        raise
+
+    return TelegramIngestResult(
+        update_record_id=update.id,
+        reused=False,
+        intent=parsed.intent,
+    )

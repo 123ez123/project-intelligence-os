@@ -18,6 +18,10 @@ from app.discovery.github import GitHubClient
 from app.discovery.runner import execute_github_discovery_job
 from app.jobs.service import InvalidJobTransition, create_job, recover_stale_jobs, retry_failed
 from app.providers.factory import ProviderConfigurationError, create_llm_provider
+from app.telegram_bot.digest import ensure_daily_digest
+from app.telegram_bot.dispatcher import dispatch_pending_outbox
+from app.telegram_bot.provider import TelegramBotClient
+from app.telegram_bot.worker import process_telegram_research_jobs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -33,6 +37,19 @@ def build_parser() -> argparse.ArgumentParser:
     screening.add_argument("--project-id", required=True)
     research = commands.add_parser("research-project", help="Run evidence-bound research for one project")
     research.add_argument("--project-id", required=True)
+    commands.add_parser("telegram-digest", help="Queue today's Telegram Top 5 digest")
+    telegram_send = commands.add_parser("telegram-send-outbox", help="Send pending Telegram outbox")
+    telegram_send.add_argument("--limit", type=int, default=20)
+    telegram_webhook = commands.add_parser(
+        "telegram-set-webhook",
+        help="Configure Telegram to call this service's HTTPS webhook",
+    )
+    telegram_webhook.add_argument("--url", required=True)
+    telegram_research = commands.add_parser(
+        "telegram-process-research",
+        help="Process queued Telegram URL/project research jobs",
+    )
+    telegram_research.add_argument("--limit", type=int, default=10)
     return parser
 
 
@@ -257,6 +274,88 @@ async def run_project_analysis(project_id: str, *, task: str) -> int:
         return 0 if job.status == JobStatus.SUCCEEDED else 1
 
 
+async def queue_telegram_digest() -> int:
+    settings = get_settings()
+    if not settings.telegram_allowed_chat_id:
+        raise ProviderConfigurationError("TELEGRAM_ALLOWED_CHAT_ID is not configured")
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with SessionFactory() as session:
+        result = await ensure_daily_digest(
+            session,
+            owner_id=owner.id,
+            chat_id=settings.telegram_allowed_chat_id,
+        )
+    print(
+        json.dumps(
+            {
+                "created": result.created,
+                "digest_id": result.digest.id,
+                "project_count": len(result.digest.project_ids),
+                "outbox_id": result.outbox.id,
+            },
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+async def send_telegram_outbox(limit: int) -> int:
+    settings = get_settings()
+    if not settings.telegram_bot_token:
+        raise ProviderConfigurationError("TELEGRAM_BOT_TOKEN is not configured")
+    if not 1 <= limit <= 100:
+        raise ValueError("--limit must be between 1 and 100")
+    async with TelegramBotClient(
+        token=settings.telegram_bot_token,
+        api_base_url=settings.telegram_api_base_url,
+        timeout_seconds=settings.telegram_request_timeout_seconds,
+        max_retries=settings.telegram_max_retries,
+    ) as client:
+        async with SessionFactory() as session:
+            summary = await dispatch_pending_outbox(session, client=client, limit=limit)
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
+
+
+async def set_telegram_webhook(url: str) -> int:
+    settings = get_settings()
+    if not settings.telegram_bot_token:
+        raise ProviderConfigurationError("TELEGRAM_BOT_TOKEN is not configured")
+    if not settings.telegram_webhook_secret:
+        raise ProviderConfigurationError("TELEGRAM_WEBHOOK_SECRET is not configured")
+    async with TelegramBotClient(
+        token=settings.telegram_bot_token,
+        api_base_url=settings.telegram_api_base_url,
+        timeout_seconds=settings.telegram_request_timeout_seconds,
+        max_retries=settings.telegram_max_retries,
+    ) as client:
+        await client.set_webhook(url=url, secret_token=settings.telegram_webhook_secret)
+    print(json.dumps({"status": "CONFIGURED", "url": url}, ensure_ascii=False))
+    return 0
+
+
+async def process_telegram_research(limit: int) -> int:
+    settings = get_settings()
+    if not 1 <= limit <= 100:
+        raise ValueError("--limit must be between 1 and 100")
+    async with GitHubClient(
+        token=settings.github_token,
+        api_base_url=settings.github_api_base_url,
+        api_version=settings.github_api_version,
+        timeout_seconds=settings.github_request_timeout_seconds,
+        max_retries=settings.github_max_retries,
+    ) as client:
+        async with SessionFactory() as session:
+            summary = await process_telegram_research_jobs(
+                session,
+                settings=settings,
+                github_client=client,
+                limit=limit,
+            )
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -265,6 +364,14 @@ async def async_main() -> int:
         return await run_project_analysis(args.project_id, task="screening")
     if args.command == "research-project":
         return await run_project_analysis(args.project_id, task="research")
+    if args.command == "telegram-digest":
+        return await queue_telegram_digest()
+    if args.command == "telegram-send-outbox":
+        return await send_telegram_outbox(args.limit)
+    if args.command == "telegram-set-webhook":
+        return await set_telegram_webhook(args.url)
+    if args.command == "telegram-process-research":
+        return await process_telegram_research(args.limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 

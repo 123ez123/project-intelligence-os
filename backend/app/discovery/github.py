@@ -283,6 +283,13 @@ class GitHubClient:
             raise GitHubAPIError("GitHub release response schema is invalid") from exc
         return release.model_dump(mode="json")
 
+    async def get_repository(self, full_name: str) -> GitHubRepository:
+        payload, _ = await self._request_json(self._repository_path(full_name))
+        try:
+            return GitHubRepository.model_validate(payload)
+        except ValidationError as exc:
+            raise GitHubAPIError("GitHub repository response schema is invalid") from exc
+
     async def get_readme(self, full_name: str, *, max_characters: int = 24000) -> dict[str, str] | None:
         payload, _ = await self._request_json(
             f"{self._repository_path(full_name)}/readme",

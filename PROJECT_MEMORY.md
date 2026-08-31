@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前已完成里程碑：Phase 2**
+**当前已完成里程碑：Phase 3**
 
-AI 初筛、证据约束研究、付费预算闸门和真实 Dashboard / Projects 已建立。本阶段严格分开 Official Claim / External Evidence / System Inference，未执行项目代码时绝不生成 Test Evidence。下一里程碑是 Phase 3。
+Telegram Daily Digest、单 chat 遥控、重复 webhook 幂等、Outbox 和公开 GitHub URL Research 已建立。付费 AI 子 Job 仍经过 Phase 2 预算闸门，“测试”和“生成内容”指令不会提前越权。下一里程碑是 Phase 4。
 
 # 5. Current State
 
@@ -73,6 +73,7 @@ AI 初筛、证据约束研究、付费预算闸门和真实 Dashboard / Project
 - Phase 0 已完成：长期文档、Web Shell、FastAPI、PostgreSQL/Alembic 基础、可持久 Job 状态机、Provider 合同和自动测试已建立。
 - Phase 1 已完成：GitHub REST Provider、Candidate 规则过滤、Project/ProjectSource 归一化、指标快照和发现 Job 执行入口已建立。
 - Phase 2 已完成：严格初筛 Schema、证据研究、OpenAI Responses Provider、用量/预算记账和真实 Dashboard / Projects 已建立。
+- Phase 3 已完成：Telegram webhook、Daily Top 5、序号遥控、Outbox 和 GitHub URL Research 已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -92,6 +93,8 @@ AI 初筛、证据约束研究、付费预算闸门和真实 Dashboard / Project
 - 研究报告保存 source catalog 快照；官方/外部证据必须引用类型匹配的存在来源，系统推断不伪装外部依据。
 - 付费 Job 已实现请求前预留、超预算转待批准、成功结算和异常输出保守记账；Provider 和 Job 重试都有硬上限。
 - Phase 2 后端自动测试已增至 35 项；前端 Lint/生产构建、SQLite 升降级、PostgreSQL 离线 DDL 和公开 GitHub 真实数据端到端读取已通过。
+- Telegram 验签、allowlist、update/outbox/digest 幂等和 Provider 有限重试已实现；测试/内容指令在对应安全能力建立前明确拒绝执行。
+- Phase 3 后端自动测试已增至 57 项；真实本地 webhook 重复投递和公开 GitHub URL 收录已通过。
 
 # 7. Known Issues
 
@@ -99,18 +102,20 @@ AI 初筛、证据约束研究、付费预算闸门和真实 Dashboard / Project
 - 现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论；尚需用户真实标注数据调整。
 - 当前未配置用户授权的 OpenAI Key，因此没有执行真实付费初筛/研究；Provider 合同、严格 Schema、错误和成本边界已通过模拟 HTTP 测试。
 - V0.1 尚无登录鉴权，FastAPI 不得直接暴露公网。Sites 托管前端如未配置受保护的 API，会如实显示未连接状态。
-- 当前开发主机没有 Docker；迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 2 迁移。
-- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 3–10。
+- 用户尚未提供 Telegram Token/chat id/公网 webhook，所以未向真实 Telegram 发送消息或修改 Bot 配置。
+- Telegram `sendMessage` 无业务幂等键；进程在远端成功但本地标记 `SENT` 前崩溃的极端情况仍可能重复发送。
+- 当前开发主机没有 Docker；迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但尚未在真实 PostgreSQL 实例上执行 Phase 3 迁移。
+- V0.1 的 26 项业务验收标准仍有大部分属于 Phase 4–10。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 
 # 8. Next Milestone
 
-**Phase 3：Telegram Daily Digest + URL Research + 自然语言遥控起点**
+**Phase 4：Test Lab L1 + Security Policy**
 
-1. 建立 Telegram webhook/update 幂等边界和单用户 allowlist。
-2. 建立每日 Top 5 Digest，优先发真正值得看的项目，不发数据大屏式消息。
-3. 支持用户直接发 URL 进入受控研究 Job。
-4. 建立最小自然语言遥控，但不让 Bot 越过预算、安全和批准闸门。
+1. 建立 UNTRUSTED CODE 静态风险扫描和 Security Policy。
+2. 建立 L1 静态核验报告，不运行任何项目代码。
+3. 记录风险、能力需求、安装路径和证据，为 Phase 5 L2 Docker 沙箱建立闸门。
+4. 让 Telegram 的“测试第 N 个”进入安全决策，而不直接执行。
 
 # 9. Future Roadmap
 
@@ -135,7 +140,7 @@ V0.1 明确不做：
 - 自动社媒发布、公众号自动发布。
 - 公开注册、公开登录、会员、支付、社区、评论、排行榜、手机 App。
 - 复杂推荐算法、本地大模型、自建 GPU 集群、超前的大规模多租户优化。
-- 当前 Phase 2 之后仍明确不做：未审批/超预算的付费 LLM 调用、未授权的 Telegram 调用、陌生代码执行、生图、真实内容生成或自动发布。
+- 当前 Phase 3 之后仍明确不做：未审批/超预算的付费 LLM 调用、未授权的 Telegram 调用、陌生代码执行、生图、真实内容生成或自动发布。
 
 # 11. Decision Log
 
@@ -177,3 +182,11 @@ V0.1 明确不做：
 - **决定**：研究证据必须引用当次 source catalog 中已存在且类型匹配的来源；本阶段 Schema 不允许 `TEST_EVIDENCE`。
 - **决定**：付费请求必须先预留预算；格式错误仍可能已消耗 token，所以保守记账。未配置价格不等于免费。
 - **决定**：Dashboard / Projects 不再使用演示数据；首层只显示判断必需信息，完整报告和证据进 Drawer，落实 **Complex system, simple surface**。
+
+## 2026-08-31 — Phase 3 Telegram 遥控的幂等与安全边界
+
+- **决定**：Webhook 必须同时通过 Telegram Secret Header 和单一 chat allowlist；`update_id` 使用数据库唯一键去重，未授权 chat 不落业务记录。
+- **决定**：Webhook 只负责验签、解析和入队；GitHub 网络读取、AI 子 Job 和 Telegram 发送都由独立 Worker / Outbox 完成，避免外部服务拖住入口。
+- **决定**：Daily Top 5 只从已初筛且值得关注的项目中选择，不用低质量项目凑数；序号操作绑定已保存的 Digest 快照，避免列表变化后误操作。
+- **决定**：用户明确发送 GitHub URL 时可绕过“自动发现”的低信号过滤，但官方数据仍需真实读取，付费 AI 子 Job 仍经过预算闸门。
+- **边界**：Phase 3 的“测试”和“生成内容”指令只记录意图并明确拒绝执行；没有用户私有 Telegram 配置时，不发送消息也不修改真实 Bot webhook。

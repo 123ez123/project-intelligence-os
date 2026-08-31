@@ -65,6 +65,7 @@ class JobType(StrEnum):
     TEST = "TEST"
     CONTENT = "CONTENT"
     IMAGE = "IMAGE"
+    TELEGRAM = "TELEGRAM"
 
 
 class JobStatus(StrEnum):
@@ -81,3 +82,28 @@ class BudgetEventType(StrEnum):
     CONSUMED = "CONSUMED"
     RELEASED = "RELEASED"
     ADJUSTED = "ADJUSTED"
+
+
+class TelegramUpdateStatus(StrEnum):
+    RECEIVED = "RECEIVED"
+    PROCESSED = "PROCESSED"
+    REJECTED = "REJECTED"
+    FAILED = "FAILED"
+
+
+class TelegramOutboxStatus(StrEnum):
+    PENDING = "PENDING"
+    SENT = "SENT"
+    FAILED = "FAILED"
+
+
+class TelegramIntent(StrEnum):
+    TODAY_DIGEST = "TODAY_DIGEST"
+    URL_RESEARCH = "URL_RESEARCH"
+    SAVE_ORDINAL = "SAVE_ORDINAL"
+    IGNORE_ORDINAL = "IGNORE_ORDINAL"
+    RESEARCH_ORDINAL = "RESEARCH_ORDINAL"
+    TEST_ORDINAL = "TEST_ORDINAL"
+    CONTENT_ORDINAL = "CONTENT_ORDINAL"
+    SYSTEM_STATUS = "SYSTEM_STATUS"
+    HELP = "HELP"

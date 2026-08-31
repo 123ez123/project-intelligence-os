@@ -181,6 +181,29 @@ async def test_get_readme_decodes_base64_and_keeps_official_url():
 
 
 @pytest.mark.asyncio
+async def test_get_repository_reads_exact_public_repo():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/repos/example/ai-animation"
+        return httpx.Response(200, json=repository_payload())
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.github.test"
+    ) as http_client:
+        client = GitHubClient(
+            token=None,
+            api_base_url="https://api.github.test",
+            api_version="2026-03-10",
+            timeout_seconds=5,
+            max_retries=0,
+            client=http_client,
+        )
+        repository = await client.get_repository("example/ai-animation")
+
+    assert repository.id == 123
+    assert repository.full_name == "example/ai-animation"
+
+
+@pytest.mark.asyncio
 async def test_list_open_issues_excludes_pull_requests_and_truncates_body():
     def handler(request: httpx.Request) -> httpx.Response:
         assert request.url.path == "/repos/example/repo/issues"

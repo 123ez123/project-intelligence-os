@@ -2,7 +2,7 @@ import logging
 
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,7 @@ from app.api.schemas import (
     ResearchSummary,
     ReadyResponse,
     ScreeningSummary,
+    TelegramWebhookResponse,
 )
 from app.api.project_queries import (
     ProjectView,
@@ -34,6 +35,12 @@ from app.core.enums import ProjectStatus
 from app.db.models import Project, SystemJob
 from app.db.session import get_session
 from app.jobs.service import create_job
+from app.telegram_bot.schemas import TelegramUpdatePayload
+from app.telegram_bot.service import (
+    TelegramWebhookUnauthorized,
+    ingest_update,
+    verify_webhook_secret,
+)
 from app.users.service import find_owner_by_email
 
 
@@ -297,3 +304,46 @@ async def apply_project_action(
     await session.commit()
     await session.refresh(project)
     return _project_item(await build_project_view(session, project))
+
+
+@router.post(
+    "/api/v1/telegram/webhook",
+    response_model=TelegramWebhookResponse,
+    tags=["telegram"],
+)
+async def telegram_webhook(
+    payload: TelegramUpdatePayload,
+    telegram_secret: str | None = Header(
+        default=None,
+        alias="X-Telegram-Bot-Api-Secret-Token",
+    ),
+    session: AsyncSession = Depends(get_session),
+) -> TelegramWebhookResponse:
+    settings = get_settings()
+    if not settings.telegram_webhook_secret or not settings.telegram_allowed_chat_id:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "TELEGRAM_NOT_CONFIGURED"},
+        )
+    try:
+        verify_webhook_secret(telegram_secret, settings.telegram_webhook_secret)
+        result = await ingest_update(
+            session,
+            payload=payload,
+            raw_payload=payload.model_dump(mode="json"),
+            allowed_chat_id=settings.telegram_allowed_chat_id,
+            owner_email=settings.app_owner_email,
+            owner_display_name=settings.app_owner_display_name,
+            daily_budget_cny=Decimal(str(settings.daily_ai_budget_cny)),
+            research_reserve_cny=Decimal(str(settings.research_request_reserve_cny)),
+        )
+    except TelegramWebhookUnauthorized as exc:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "TELEGRAM_FORBIDDEN"},
+        ) from exc
+    return TelegramWebhookResponse(
+        accepted=True,
+        reused=result.reused,
+        intent=result.intent.value if result.intent else None,
+    )
