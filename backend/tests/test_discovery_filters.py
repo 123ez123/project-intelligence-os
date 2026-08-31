@@ -88,3 +88,43 @@ def test_new_relevant_repository_passes_rules():
 
     assert decision.accepted is True
     assert decision.reasons == ()
+
+
+def test_real_pilot_openai_embedder_story_is_not_false_negative():
+    decision = evaluate_candidate(
+        candidate(
+            source=SourceType.HACKER_NEWS,
+            source_external_id="pilot-hn-story",
+            canonical_url="https://example.com/local-embedder",
+            source_url="https://news.ycombinator.com/item?id=1",
+            title="Run local embedder for 0.24% of the OpenAI price",
+            description=None,
+            stars=0,
+            forks=0,
+            repository_created_at=None,
+            last_commit_at=None,
+            engagement_score=1,
+        ),
+        now=NOW,
+    )
+
+    assert decision.accepted is True
+
+
+def test_high_engagement_social_post_still_needs_topic_relevance():
+    decision = evaluate_candidate(
+        candidate(
+            source=SourceType.HACKER_NEWS,
+            source_external_id="popular-unrelated",
+            canonical_url="https://example.com/career-plan",
+            title="What is your career plan B?",
+            description=None,
+            stars=0,
+            repository_created_at=None,
+            last_commit_at=None,
+            engagement_score=200,
+        ),
+        now=NOW,
+    )
+
+    assert FilterReason.FILTERED_IRRELEVANT in decision.reasons

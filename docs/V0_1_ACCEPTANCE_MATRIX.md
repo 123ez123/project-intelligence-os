@@ -12,7 +12,7 @@
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
 | 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | Phase 12 持久化 Scheduler、重启补跑和常驻入口已实现；仍需 3–7 天连续运行记录。 |
-| 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；HN/Reddit OAuth/Schema 通过模拟 HTTP，GitHub 已有真实公开读取。 |
+| 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
 | 3 | 同一项目正确去重 | CONTROLLED_VERIFIED | GitHub repo URL 跨 HN/Reddit 合并测试通过，原帖仍作为独立 Source/Mention 保存。 |
 | 4 | 程序规则先过滤 | CONTROLLED_VERIFIED | 规则在持久化/AI 前执行，被过滤 Candidate 和原因仍保存。 |
 | 5 | AI Initial Screening 工作 | CONTROLLED_VERIFIED | strict schema、预算与错误边界已测；缺真实用户 OpenAI Key。 |

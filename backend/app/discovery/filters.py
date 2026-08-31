@@ -26,8 +26,13 @@ DEFAULT_RELEVANCE_TERMS = (
     "productivity",
     "generative",
     "llm",
+    "openai",
+    "embedding",
+    "inference",
     "image generation",
     "video generation",
+    "text-to-video",
+    "image-to-video",
 )
 
 DEFAULT_SPAM_TERMS = (
@@ -115,7 +120,11 @@ def evaluate_candidate(
         if candidate.source.value == "GITHUB"
         else candidate.engagement_score
     )
-    if not relevance_matches and signal_score < policy.high_signal_stars:
+    repository_high_signal = (
+        candidate.source == SourceType.GITHUB
+        and candidate.stars >= policy.high_signal_stars
+    )
+    if not relevance_matches and not repository_high_signal:
         reasons.append(FilterReason.FILTERED_IRRELEVANT)
     else:
         detail["relevance_terms"] = relevance_matches
