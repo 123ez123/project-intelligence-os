@@ -58,6 +58,19 @@ class Settings(BaseSettings):
     openai_input_cost_cny_per_million: float = Field(default=0, ge=0)
     openai_output_cost_cny_per_million: float = Field(default=0, ge=0)
 
+    # 图片任务默认走 RunningHub，但业务层只依赖 ImageProvider 合同。
+    # GPU 自动预算保持 0；estimated_cost 只是提交前的保守预留值，不冒充供应商报价。
+    image_provider: str = "runninghub"
+    runninghub_api_key: str | None = None
+    runninghub_base_url: str = "https://www.runninghub.cn"
+    runninghub_workflow_id: str | None = None
+    runninghub_prompt_node_id: str | None = None
+    runninghub_prompt_field_name: str = "text"
+    runninghub_estimated_cost_cny: float = Field(default=1.0, gt=0)
+    runninghub_request_timeout_seconds: int = Field(default=30, ge=5, le=180)
+    runninghub_poll_max_retries: int = Field(default=1, ge=0, le=3)
+    runninghub_max_images_per_content: int = Field(default=2, ge=1, le=2)
+
     telegram_bot_token: str | None = None
     telegram_allowed_chat_id: str | None = None
     telegram_webhook_secret: str | None = None

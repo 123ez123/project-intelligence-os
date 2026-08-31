@@ -1,8 +1,9 @@
 from decimal import Decimal
 
 from app.core.config import Settings
-from app.providers.interfaces import LLMProvider
+from app.providers.interfaces import ImageProvider, LLMProvider
 from app.providers.openai_responses import OpenAIResponsesProvider
+from app.providers.runninghub import RunningHubProvider
 
 
 class ProviderConfigurationError(ValueError):
@@ -37,4 +38,36 @@ def create_llm_provider(settings: Settings, *, task: str) -> LLMProvider:
         api_base_url=settings.openai_api_base_url,
         input_cost_cny_per_million=Decimal(str(settings.openai_input_cost_cny_per_million)),
         output_cost_cny_per_million=Decimal(str(settings.openai_output_cost_cny_per_million)),
+    )
+
+
+def create_image_provider(settings: Settings) -> ImageProvider:
+    """构建当前图片适配器；配置不完整时绝不降级成假成功。"""
+
+    if settings.image_provider.lower() != "runninghub":
+        raise ProviderConfigurationError(
+            f"Provider '{settings.image_provider}' is not implemented; supported now: runninghub"
+        )
+    missing = [
+        name
+        for name, value in (
+            ("RUNNINGHUB_API_KEY", settings.runninghub_api_key),
+            ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
+            ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+        )
+        if not value
+    ]
+    if missing:
+        raise ProviderConfigurationError(
+            f"RunningHub is not configured: {', '.join(missing)}"
+        )
+    return RunningHubProvider(
+        api_key=settings.runninghub_api_key,
+        base_url=settings.runninghub_base_url,
+        workflow_id=settings.runninghub_workflow_id,
+        prompt_node_id=settings.runninghub_prompt_node_id,
+        prompt_field_name=settings.runninghub_prompt_field_name,
+        estimated_cost_cny=Decimal(str(settings.runninghub_estimated_cost_cny)),
+        timeout_seconds=settings.runninghub_request_timeout_seconds,
+        poll_max_retries=settings.runninghub_poll_max_retries,
     )

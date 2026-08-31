@@ -43,6 +43,10 @@ from app.api.schemas import (
     ContentQueueItemRead,
     ContentQueueResponse,
     ContentWorkspaceResponse,
+    GeneratedAssetApprovalRequest,
+    GeneratedAssetCreateRequest,
+    GeneratedAssetQueueResponse,
+    GeneratedAssetRead,
     SecurityFindingRead,
     TestArtifactRead,
     TestEvidenceRead,
@@ -62,8 +66,8 @@ from app.api.project_queries import (
     list_project_views,
 )
 from app.core.config import get_settings
-from app.core.enums import PersonaSuggestionStatus, ProjectStatus
-from app.db.models import Project, SystemJob, TestRun
+from app.core.enums import GeneratedAssetStatus, PersonaSuggestionStatus, ProjectStatus
+from app.db.models import GeneratedAsset, Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import create_job
 from app.content.queries import (
@@ -74,6 +78,9 @@ from app.content.queries import (
 )
 from app.content.learning import save_user_edit
 from app.content.service import queue_content_draft
+from app.assets.service import approve_asset, cancel_asset, create_asset_request
+from app.providers.factory import ProviderConfigurationError, create_image_provider
+from app.providers.runninghub import ImageProviderError
 from app.persona.service import (
     add_example,
     create_suggestion,
@@ -96,6 +103,30 @@ from app.users.service import find_owner_by_email
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _require_image_configuration(settings) -> None:
+    """只验证提交所需配置，不发网络请求，也不创建付费任务。"""
+
+    if settings.image_provider.lower() != "runninghub":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"图片 Provider {settings.image_provider} 尚未实现。",
+        )
+    missing = [
+        key
+        for key, value in (
+            ("RUNNINGHUB_API_KEY", settings.runninghub_api_key),
+            ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
+            ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+        )
+        if not value
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"图片 Provider 尚未配置：{', '.join(missing)}。",
+        )
 
 
 def _persona_response(workspace) -> PersonaWorkspaceResponse:
@@ -154,6 +185,7 @@ def _content_draft_detail_read(item) -> ContentDraftDetailResponse:
         ready_version_number=draft.ready_version_number,
         versions=item.versions,
         learning_events=item.learning_events,
+        generated_assets=[GeneratedAssetRead.model_validate(asset) for asset in item.generated_assets],
     )
 
 
@@ -882,3 +914,142 @@ async def set_content_draft_ready(
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
     return _content_draft_read(item)
+
+
+@router.post(
+    "/api/v1/content/drafts/{draft_id}/assets",
+    response_model=GeneratedAssetQueueResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+    tags=["content"],
+)
+async def submit_generated_asset_request(
+    draft_id: str,
+    payload: GeneratedAssetCreateRequest,
+    session: AsyncSession = Depends(get_session),
+) -> GeneratedAssetQueueResponse:
+    settings = get_settings()
+    _require_image_configuration(settings)
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content draft not found")
+    try:
+        creation = await create_asset_request(
+            session,
+            owner_id=owner.id,
+            draft_id=draft_id,
+            expected_version_number=payload.expected_version_number,
+            asset_type=payload.asset_type,
+            prompt=payload.prompt,
+            request_id=payload.request_id,
+            provider=settings.image_provider.lower(),
+            workflow=settings.runninghub_workflow_id,
+            estimated_cost_cny=Decimal(str(settings.runninghub_estimated_cost_cny)),
+            max_retries=0,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    job = await session.get(SystemJob, creation.asset.job_id)
+    if job is None:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Image job missing")
+    return GeneratedAssetQueueResponse(
+        created=creation.created,
+        asset=GeneratedAssetRead.model_validate(creation.asset),
+        job=JobRead.model_validate(job),
+    )
+
+
+@router.get(
+    "/api/v1/assets/{asset_id}",
+    response_model=GeneratedAssetRead,
+    tags=["content"],
+)
+async def get_generated_asset(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> GeneratedAssetRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    asset = (
+        await session.scalar(
+            select(GeneratedAsset).where(
+                GeneratedAsset.id == asset_id,
+                GeneratedAsset.owner_id == owner.id,
+            )
+        )
+        if owner is not None
+        else None
+    )
+    if asset is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
+    return GeneratedAssetRead.model_validate(asset)
+
+
+@router.post(
+    "/api/v1/assets/{asset_id}/approve",
+    response_model=GeneratedAssetRead,
+    tags=["content"],
+)
+async def approve_generated_asset(
+    asset_id: str,
+    payload: GeneratedAssetApprovalRequest,
+    session: AsyncSession = Depends(get_session),
+) -> GeneratedAssetRead:
+    settings = get_settings()
+    _require_image_configuration(settings)
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
+    try:
+        asset = await approve_asset(
+            session,
+            owner_id=owner.id,
+            asset_id=asset_id,
+            approval_request_id=payload.approval_request_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return GeneratedAssetRead.model_validate(asset)
+
+
+@router.post(
+    "/api/v1/assets/{asset_id}/cancel",
+    response_model=GeneratedAssetRead,
+    tags=["content"],
+)
+async def cancel_generated_asset(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> GeneratedAssetRead:
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
+    current = await session.scalar(
+        select(GeneratedAsset).where(
+            GeneratedAsset.id == asset_id,
+            GeneratedAsset.owner_id == owner.id,
+        )
+    )
+    if current is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
+    provider = None
+    if current.status == GeneratedAssetStatus.RUNNING:
+        _require_image_configuration(settings)
+        try:
+            provider = create_image_provider(settings)
+        except ProviderConfigurationError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    try:
+        asset = await cancel_asset(
+            session,
+            owner_id=owner.id,
+            asset_id=asset_id,
+            provider=provider,
+        )
+    except (ValueError, ImageProviderError) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    finally:
+        close = getattr(provider, "close", None)
+        if close is not None:
+            await close()
+    return GeneratedAssetRead.model_validate(asset)

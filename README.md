@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 8 已实现：用户修改会追加为不可变内容版本、结构化 Diff 和 Learning Event；长期规则仍只能经多草稿重复证据和用户批准更新。当前没有真实用户编辑样本、真实付费 LLM 内容生成或真实 Docker L2 结果。
+> Phase 9 已实现：RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和状态/成本追踪已建立。当前没有真实 RunningHub Key、真实 GPU 任务或永久对象存储副本。
 
 ## 开始前必读
 
@@ -40,8 +40,10 @@
 - 结构化 Diff、Learning Event 和 30 天 Recent Taste 信号；一次修改不会改长期 Persona。
 - 同一白名单信号至少来自两个不同草稿才会生成 `PENDING` Suggestion，接受前不改长期规则。
 - Ready 决定绑定具体版本；编辑 Ready 草稿会回到 Draft，`PUBLISHED` 内容不允许直接编辑。
+- RunningHub 图片请求只在草稿 Drawer 内渐进展开；每个内容版本最多 2 次尝试，GPU 自动预算为 ¥0，批准前不调用 Provider。
+- 结果状态、完整结果数组、费用元数据和未知提交状态均可追踪；评分卡和数据卡仍由 HTML/React 生成。
 
-还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集、RunningHub 生图和自动发布。
+还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、对象存储永久归档、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试、内置常驻 Scheduler、HN/Reddit 采集和自动发布。
 
 ## 环境需求
 
@@ -126,6 +128,8 @@ Content Worker 会生成草稿、单独检查事实与 AI 味，必要时只返�
 
 用户在 Content Drawer 中修改草稿后，系统会新增版本、记录 Diff 和 Learning Event，而不会覆盖 AI 原稿。只有两个不同草稿重复出现同一确定性信号才生成待确认 Suggestion；详见 [`docs/PHASE_8_CONTENT_LEARNING.md`](./docs/PHASE_8_CONTENT_LEARNING.md)。
 
+图片请求在草稿详情的“AI 图片候选”折叠区完成；先保存待批准请求，再由用户明确批准 GPU 任务。异步 Worker 命令为 `image-process-assets --limit 10`，完整边界见 [`docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md`](./docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md)。
+
 ## 启动
 
 终端 1：
@@ -152,7 +156,7 @@ npm run lint
 uv run --project backend pytest backend/tests
 ```
 
-Phase 8 当前验收：后端 87 项测试通过，前端 Lint / 生产构建通过，SQLite fresh 升降级和带现有 Ready 草稿的 `0008 -> 0009` 回填通过，PostgreSQL 方言离线 DDL 编译通过。真实 PostgreSQL 实例迁移仍未执行。
+Phase 9 当前验收：后端 97 项测试通过，前端 Lint / 生产构建通过，SQLite fresh 升降级和 PostgreSQL 方言离线 DDL 编译通过。真实 PostgreSQL 实例、RunningHub GPU 和对象存储仍未执行。
 
 ## 目录说明
 
@@ -169,6 +173,6 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 8 Content Version / Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门已实现；真实用户编辑、真实 LLM 内容生成和真实 Docker L2 验收仍待补。
-- 下一步：Phase 9 RunningHub ImageProvider 与生图资产；Phase 10 再做全链路回归。
+- 当前：Phase 9 RunningHub ImageProvider、Generated Asset、GPU 批准闸门和异步 Worker 合同已实现；真实 GPU、对象存储、LLM 和 Docker L2 仍待补。
+- 下一步：Phase 10 Discovery → Research → Test → Save → Content → Review 全链路回归。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

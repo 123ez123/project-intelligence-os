@@ -56,6 +56,7 @@ class ImageTask:
     provider_task_id: str
     status: str
     estimated_cost_cny: Decimal
+    raw_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ class ImageResult:
     provider_task_id: str
     result_url: str
     usage: ProviderUsageResult
+    raw_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 class ImageProvider(Protocol):

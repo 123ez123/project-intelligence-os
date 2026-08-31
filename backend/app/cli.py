@@ -17,7 +17,11 @@ from app.analysis.service import research_project, screen_project
 from app.discovery.github import GitHubClient
 from app.discovery.runner import execute_github_discovery_job
 from app.jobs.service import InvalidJobTransition, create_job, recover_stale_jobs, retry_failed
-from app.providers.factory import ProviderConfigurationError, create_llm_provider
+from app.providers.factory import (
+    ProviderConfigurationError,
+    create_image_provider,
+    create_llm_provider,
+)
 from app.telegram_bot.digest import ensure_daily_digest
 from app.telegram_bot.dispatcher import dispatch_pending_outbox
 from app.telegram_bot.provider import TelegramBotClient
@@ -29,6 +33,7 @@ from app.test_lab.l2_worker import process_l2_jobs
 from app.test_lab.sandbox import DockerSandboxRunner, L2GateRejected
 from app.content.service import queue_content_draft
 from app.content.worker import process_content_jobs
+from app.assets.worker import process_image_jobs
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -88,6 +93,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Process queued content drafts through generation and quality gates",
     )
     content_process.add_argument("--limit", type=int, default=5)
+    image_process = commands.add_parser(
+        "image-process-assets",
+        help="Submit and poll explicitly approved image tasks",
+    )
+    image_process.add_argument("--limit", type=int, default=10)
     return parser
 
 
@@ -532,6 +542,27 @@ async def process_content(limit: int) -> int:
     return 0 if summary.failed == 0 else 1
 
 
+async def process_images(limit: int) -> int:
+    if not 1 <= limit <= 20:
+        raise ValueError("--limit must be between 1 and 20")
+    settings = get_settings()
+    provider = create_image_provider(settings)
+    try:
+        async with SessionFactory() as session:
+            summary = await process_image_jobs(
+                session,
+                provider=provider,
+                timeout_seconds=settings.runninghub_request_timeout_seconds,
+                limit=limit,
+            )
+    finally:
+        close = getattr(provider, "close", None)
+        if close is not None:
+            await close()
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0 if summary.failed == 0 and summary.submit_unknown == 0 else 1
+
+
 async def async_main() -> int:
     args = build_parser().parse_args()
     if args.command == "discover-github":
@@ -560,6 +591,8 @@ async def async_main() -> int:
         return await queue_content(args.project_id, args.channel)
     if args.command == "content-process-drafts":
         return await process_content(args.limit)
+    if args.command == "image-process-assets":
+        return await process_images(args.limit)
     raise ValueError(f"Unknown command: {args.command}")
 
 

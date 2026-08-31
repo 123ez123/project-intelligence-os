@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 8 已增加不可变 Content Version、结构化 Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门；当前没有真实用户编辑或真实 LLM 内容生成，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
+- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；当前没有真实 GPU 任务或对象存储，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
 
 ## 2. Proposed Architecture
 
@@ -104,6 +104,8 @@ Telegram Bot                 Web Workspace (React / Vinext)
 Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，并设置 `store=false`。业务必须再用 Pydantic 验证，不把 Provider 返回当成可信数据。模型名与当前价格全部由环境配置注入；价格未配置时按预留额保守结算。
 
 `ImageProvider` 统一：`submit / poll / cancel / get_result / normalize_error / estimate_cost`。V0.1 第一实现是 `RunningHubProvider`，但业务不写死。
+
+RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优先使用 `/openapi/v2/query`；供应商没有被官方确认的提交幂等键，因此本地 request_id、唯一约束和原子状态转换高于 Provider 重试。提交结果不确定时进入 `SUBMIT_UNKNOWN`，取消请求未被查询确认时保持 `CANCEL_REQUESTED`。
 
 ### Discovery
 
@@ -256,7 +258,13 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 ### 后续按 Phase 建表
 
 - 用户知识库：`saved_projects`、`user_notes`、`discovery_profiles`。
-- Phase 9：`generated_assets` 和 RunningHub ImageProvider 异步状态。`published_content` 只能在未来实现明确的人工发布流程时再建，V0.1 不做自动发布。
+- `published_content` 只能在未来实现明确的人工发布流程时再建，V0.1 不做自动发布。
+
+### Phase 9 增量
+
+| 表 | 用途 | 关键约束 |
+| --- | --- | --- |
+| `generated_assets` | 绑定草稿具体版本的图片尝试、Provider 任务、结果、成本和状态 | owner + request_id、job_id、provider + task_id 唯一；每版本最多 2 次由服务层保证 |
 
 不在 Phase 0 创建上述空表；到真实功能开发时，先从实际查询、约束和状态机反推 Schema。
 
@@ -282,6 +290,8 @@ Phase 2 第一个适配器使用 OpenAI Responses API 的 strict JSON Schema，�
 - `content-queue-draft / content-process-drafts`：Phase 7 幂等入队和经预算闸门的单次 Worker 入口。
 - `PATCH /api/v1/content/drafts/{id}`：Phase 8 基于当前版本的幂等编辑、Version / Diff / Learning Event 合同。
 - `GET /api/v1/content/drafts/{id}` 同时返回版本历史和该草稿 Learning Event；Ready 端点要求客户端传入期望版本号。
+- `POST /api/v1/content/drafts/{id}/assets`、`POST /api/v1/assets/{id}/approve`、`GET /api/v1/assets/{id}` 和取消端点：Phase 9 Generated Asset 合同。
+- `image-process-assets`：Phase 9 已批准图片任务的单次提交/轮询 Worker 入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
 
@@ -389,3 +399,12 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 5. `PUBLISHED` 不可直接编辑；当前没有发布 API 或自动发布。RunningHub ImageProvider 和生图资产属于 Phase 9。
 6. 当前只有受控测试编辑，没有用户真实修改证据；不宣称系统已经学会用户的真实风格。
 7. 已通过 87 项后端测试、前端 Lint / 生产构建、SQLite fresh 升降级和 `0008 -> 0009` 存量 Ready 草稿回填；PostgreSQL 只完成 646 行离线 DDL 编译，尚无真实实例执行结果。
+
+## 18. Phase 9 Implemented Boundary
+
+1. `RunningHubProvider` 使用异步工作流提交与 V2 查询；未配置 Key、工作流或节点映射时请求在本地拒绝。
+2. 图片请求先保存为 `WAITING_APPROVAL`；只有显式批准才进入 `QUEUED`，GPU 自动预算仍为 ¥0。
+3. 本地数据库通过 request/approval 唯一键和原子状态更新阻止重复提交；未知结果进入 `SUBMIT_UNKNOWN`，不会自动重试。
+4. `generated_assets` 固定关联具体内容版本；每个版本最多 2 次尝试，取消也计入上限。
+5. 结果 URL、完整 `results/usage` 元数据和保守成本会保存；未接对象存储时 `storage_path` 为空。
+6. 已通过 97 项后端测试、前端 Lint / 生产构建和迁移检查；真实 RunningHub Key、工作流、GPU 任务、供应商账单、对象存储和真实 PostgreSQL 仍未验收。

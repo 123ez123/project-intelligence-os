@@ -7,6 +7,7 @@ from app.core.enums import ContentDraftStatus, ContentQualityStatus, JobStatus, 
 from app.db.models import (
     ContentDraft,
     ContentVersion,
+    GeneratedAsset,
     PersonaLearningEvent,
     PersonaProfile,
     Project,
@@ -42,6 +43,7 @@ class ContentDraftDetailItem:
     project_title: str
     versions: list[ContentVersion]
     learning_events: list[PersonaLearningEvent]
+    generated_assets: list[GeneratedAsset]
 
 
 @dataclass(frozen=True)
@@ -173,11 +175,22 @@ async def load_owned_draft_detail(
             .order_by(PersonaLearningEvent.created_at.asc())
         )
     )
+    assets = list(
+        await session.scalars(
+            select(GeneratedAsset)
+            .where(
+                GeneratedAsset.content_draft_id == draft_id,
+                GeneratedAsset.owner_id == owner_id,
+            )
+            .order_by(GeneratedAsset.created_at.desc())
+        )
+    )
     return ContentDraftDetailItem(
         draft=item.draft,
         project_title=item.project_title,
         versions=versions,
         learning_events=events,
+        generated_assets=assets,
     )
 
 

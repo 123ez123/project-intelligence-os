@@ -6,9 +6,12 @@ import {
   CircleAlert,
   Clock3,
   FileText,
+  ImageIcon,
+  LoaderCircle,
   Pencil,
   ShieldCheck,
 } from 'lucide-react';
+import Image from 'next/image';
 import { useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +25,13 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
-import type { ContentData, ContentDraftDetail, ContentDraftItem, DataResult } from '@/lib/api';
+import type {
+  ContentData,
+  ContentDraftDetail,
+  ContentDraftItem,
+  DataResult,
+  GeneratedAsset,
+} from '@/lib/api';
 
 const channelLabels = { X: 'X', XIAOHONGSHU: '小红书' } as const;
 const statusLabels: Record<string, string> = {
@@ -34,6 +43,47 @@ const statusLabels: Record<string, string> = {
   READY: '已审核 · 未发布',
   PUBLISHED: '已发布',
 };
+
+const assetStatusLabels: Record<GeneratedAsset['status'], string> = {
+  REQUESTED: '待评估',
+  WAITING_APPROVAL: '待批准',
+  QUEUED: '已排队',
+  SUBMITTING: '提交中',
+  SUBMIT_UNKNOWN: '提交状态待核对',
+  RUNNING: '生成中',
+  CANCEL_REQUESTED: '取消核对中',
+  SUCCEEDED: '已完成',
+  FAILED: '生成失败',
+  CANCELLED: '已取消',
+};
+
+const assetTypeLabels: Record<GeneratedAsset['asset_type'], string> = {
+  SOCIAL_COVER: '社媒封面氛围图',
+  PROJECT_HEADER: '项目内容头图',
+};
+
+function assetStatusClass(status: GeneratedAsset['status']) {
+  if (status === 'SUCCEEDED') return 'border-emerald-400/20 bg-emerald-400/8 text-emerald-300';
+  if (status === 'FAILED') return 'border-red-400/20 bg-red-400/8 text-red-300';
+  if (status === 'SUBMIT_UNKNOWN') return 'border-amber-400/20 bg-amber-400/8 text-amber-300';
+  if (status === 'CANCEL_REQUESTED') return 'border-amber-400/20 bg-amber-400/8 text-amber-300';
+  if (status === 'WAITING_APPROVAL') return 'border-violet-400/20 bg-violet-400/8 text-violet-300';
+  if (status === 'CANCELLED') return 'border-border bg-muted/40 text-muted-foreground';
+  return 'border-primary/20 bg-primary/8 text-primary';
+}
+
+function assetErrorMessage(detail: string | undefined, fallback: string) {
+  if (!detail) return fallback;
+  const normalized = detail.toLowerCase();
+  if (normalized.includes('not configured') || normalized.includes('configuration')) {
+    return 'RunningHub 尚未配置，任务没有提交。';
+  }
+  if (normalized.includes('version')) return '草稿已有新版本，请重新打开后再申请图片。';
+  if (normalized.includes('candidate') || normalized.includes('maximum') || normalized.includes('limit')) {
+    return '当前内容版本已达 2 个 AI 图片候选上限。';
+  }
+  return detail;
+}
 
 function qualityClass(status: string) {
   return status === 'PASSED'
@@ -116,6 +166,12 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
   const [editBody, setEditBody] = useState('');
   const [editRequestId, setEditRequestId] = useState<string | null>(null);
   const [detailNotice, setDetailNotice] = useState<string | null>(null);
+  const [assetType, setAssetType] = useState<GeneratedAsset['asset_type']>('SOCIAL_COVER');
+  const [assetPrompt, setAssetPrompt] = useState('');
+  const [assetRequestId, setAssetRequestId] = useState<string | null>(null);
+  const approvalRequestIds = useRef<Record<string, string>>({});
+  const [assetBusy, setAssetBusy] = useState(false);
+  const [assetNotice, setAssetNotice] = useState<string | null>(null);
 
   function syncDraft(updated: ContentDraftItem) {
     setData((current) => current ? {
@@ -211,7 +267,93 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
   async function openDraft(item: ContentDraftItem) {
     setEditing(false);
     setEditRequestId(null);
+    setAssetPrompt('');
+    setAssetRequestId(null);
+    setAssetNotice(null);
     await loadDraft(item);
+  }
+
+  function replaceAsset(updated: GeneratedAsset) {
+    setDetail((current) => current ? {
+      ...current,
+      generated_assets: current.generated_assets.some((asset) => asset.id === updated.id)
+        ? current.generated_assets.map((asset) => asset.id === updated.id ? updated : asset)
+        : [updated, ...current.generated_assets],
+    } : current);
+  }
+
+  async function requestAsset() {
+    if (!result.apiBaseUrl || !selected || !detail || !assetPrompt.trim()) return;
+    setAssetBusy(true);
+    setAssetNotice(null);
+    // 网络超时后重试必须沿用同一 request_id，避免丢响应时重复建候选。
+    const requestId = assetRequestId
+      ?? globalThis.crypto?.randomUUID?.()
+      ?? `asset-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    if (!assetRequestId) setAssetRequestId(requestId);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/content/drafts/${selected.id}/assets`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          asset_type: assetType,
+          prompt: assetPrompt.trim(),
+          expected_version_number: detail.current_version_number,
+          request_id: requestId,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as {
+        created?: boolean;
+        asset?: GeneratedAsset;
+        detail?: string;
+      } | null;
+      if (!response.ok || !payload?.asset) {
+        setAssetNotice(assetErrorMessage(payload?.detail, '图片请求没有保存。'));
+        return;
+      }
+      replaceAsset(payload.asset);
+      setAssetPrompt('');
+      setAssetRequestId(null);
+      setAssetNotice(payload.asset.status === 'WAITING_APPROVAL'
+        ? '请求已保存。GPU 自动预算为 0，批准前不会提交给生图 Provider。'
+        : (payload.created ? '图片任务已入队。' : '相同请求已存在，没有重复计费。'));
+    } catch {
+      setAssetNotice('无法连接后端，图片请求没有保存。');
+    } finally {
+      setAssetBusy(false);
+    }
+  }
+
+  async function approveAsset(asset: GeneratedAsset) {
+    if (!result.apiBaseUrl) return;
+    setAssetBusy(true);
+    setAssetNotice(null);
+    const approvalRequestId = approvalRequestIds.current[asset.id]
+      ?? globalThis.crypto?.randomUUID?.()
+      ?? `approve-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    approvalRequestIds.current[asset.id] = approvalRequestId;
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/assets/${asset.id}/approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          approval_request_id: approvalRequestId,
+        }),
+      });
+      const payload = await response.json().catch(() => null) as (GeneratedAsset & { detail?: string }) | { asset?: GeneratedAsset; detail?: string } | null;
+      const updated = payload && 'asset' in payload ? payload.asset : payload;
+      if (!response.ok || !updated || !('id' in updated)) {
+        setAssetNotice(assetErrorMessage(payload?.detail, '批准没有生效，任务未提交。'));
+        return;
+      }
+      replaceAsset(updated as GeneratedAsset);
+      delete approvalRequestIds.current[asset.id];
+      setAssetNotice('已批准并入队；图片将异步生成，不会阻塞当前审核。');
+    } catch {
+      setAssetNotice('无法连接后端，批准没有生效。');
+    } finally {
+      setAssetBusy(false);
+    }
   }
 
   function beginEditing() {
@@ -302,6 +444,20 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
       setBusy(false);
     }
   }
+
+  const currentVersionNumber = detail?.current_version_number;
+  const currentAssets = (detail?.generated_assets ?? []).filter(
+    (asset) => asset.source_version_number === currentVersionNumber,
+  );
+  const historicalAssets = (detail?.generated_assets ?? []).filter(
+    (asset) => asset.source_version_number !== currentVersionNumber,
+  );
+  const uncertainAsset = currentAssets.find((asset) => asset.status === 'SUBMIT_UNKNOWN');
+  const cancelRequestedAsset = currentAssets.find((asset) => asset.status === 'CANCEL_REQUESTED');
+  const waitingApprovalAsset = currentAssets.find((asset) => asset.status === 'WAITING_APPROVAL');
+  const activeAsset = currentAssets.find((asset) =>
+    ['REQUESTED', 'WAITING_APPROVAL', 'QUEUED', 'SUBMITTING', 'RUNNING', 'CANCEL_REQUESTED'].includes(asset.status),
+  );
 
   if (result.state === 'unconfigured' || result.state === 'error') {
     return (
@@ -425,6 +581,9 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
           setEditing(false);
           setEditRequestId(null);
           setDetailNotice(null);
+          setAssetPrompt('');
+          setAssetRequestId(null);
+          setAssetNotice(null);
         }
       }}>
         <SheetContent className="flex w-full flex-col sm:max-w-2xl">
@@ -476,6 +635,121 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                 )}
                 {!editing && detail.status === 'DRAFT' && detail.quality_status !== 'PASSED' ? (
                   <Button className="w-full" onClick={beginEditing}><Pencil data-icon="inline-start" />修改草稿</Button>
+                ) : null}
+                {!editing ? (
+                  <details className="border-t border-border pt-4">
+                    <summary className="cursor-pointer text-sm font-medium">
+                      AI 图片候选 · {currentAssets.length}/2
+                    </summary>
+                    <div className="mt-3 space-y-3">
+                      {assetNotice ? (
+                        <output aria-live="polite" className="block rounded-md border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs text-muted-foreground">
+                          {assetNotice}
+                        </output>
+                      ) : null}
+
+                      {currentAssets.length ? (
+                        <div className="divide-y divide-border overflow-hidden rounded-md border border-border">
+                          {currentAssets.map((asset) => (
+                            <section key={asset.id} className="p-3">
+                              <div className="flex items-start gap-3">
+                                {asset.status === 'SUCCEEDED' && asset.result_url ? (
+                                  // Provider 返回的是内容素材，只在成功后显示；数据卡不走此链路。
+                                  <Image src={asset.result_url} alt={`${assetTypeLabels[asset.asset_type]} 候选`} width={64} height={64} unoptimized className="size-16 shrink-0 rounded-md border border-border object-cover" />
+                                ) : asset.status === 'FAILED' || asset.status === 'SUBMIT_UNKNOWN' ? (
+                                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-300" aria-hidden="true" />
+                                ) : ['QUEUED', 'SUBMITTING', 'RUNNING', 'CANCEL_REQUESTED'].includes(asset.status) ? (
+                                  <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+                                ) : (
+                                  <ImageIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <p className="text-xs font-medium">{assetTypeLabels[asset.asset_type]}</p>
+                                    <Badge variant="outline" className={assetStatusClass(asset.status)}>{assetStatusLabels[asset.status]}</Badge>
+                                  </div>
+                                  <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{asset.prompt}</p>
+                                  {asset.status === 'FAILED' ? (
+                                    <p className="mt-1 text-xs text-red-200/80">{asset.error_message || '生成未完成，该候选没有可用图片。'}</p>
+                                  ) : null}
+                                  {asset.status === 'SUBMIT_UNKNOWN' ? (
+                                    <p className="mt-1 text-xs text-amber-200/90">不要重试。Provider 可能已接单，需先人工核对任务与成本。</p>
+                                  ) : null}
+                                  <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                                    v{asset.source_version_number} · 预估 {asset.estimated_cost_cny} 元
+                                    {asset.actual_cost_cny ? ` · 实际 ${asset.actual_cost_cny} 元` : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            </section>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">当前版本还没有图片候选。只生成氛围封面或项目头图。</p>
+                      )}
+
+                      {uncertainAsset ? (
+                        <p className="rounded-md border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2 text-xs text-amber-100/90">
+                          先人工核对 Provider 任务与费用；状态确认前不要重试或创建新请求。
+                        </p>
+                      ) : cancelRequestedAsset ? (
+                        <p className="rounded-md border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2 text-xs text-amber-100/90">
+                          Provider 已收到取消请求，但还没有确认终态。核对完成前不要重试或创建新请求。
+                        </p>
+                      ) : waitingApprovalAsset ? (
+                        <div className="rounded-md border border-violet-400/20 bg-violet-400/[0.04] p-3">
+                          <p className="text-xs font-medium">需要你批准这次 GPU 成本</p>
+                          <p className="mt-1 text-xs text-muted-foreground">预估 {waitingApprovalAsset.estimated_cost_cny} 元；批准前不会向 RunningHub 提交。</p>
+                          <Button className="mt-3 w-full" onClick={() => approveAsset(waitingApprovalAsset)} disabled={assetBusy}>
+                            {assetBusy ? '批准中' : '批准并开始生成'}
+                          </Button>
+                        </div>
+                      ) : activeAsset ? (
+                        <p className="rounded-md border border-primary/20 bg-primary/[0.04] px-3 py-2 text-xs text-muted-foreground">
+                          任务正在异步处理。稍后重新打开草稿即可查看最新状态。
+                        </p>
+                      ) : currentAssets.length < 2 ? (
+                        <div className="space-y-3 rounded-md border border-border bg-muted/20 p-3">
+                          <label className="block" htmlFor="asset-type">
+                            <span className="mb-1.5 block text-xs text-muted-foreground">用途</span>
+                            <select id="asset-type" value={assetType} onChange={(event) => {
+                              setAssetType(event.target.value as GeneratedAsset['asset_type']);
+                              setAssetRequestId(null);
+                            }} className="h-9 w-full rounded-md border border-input bg-background px-3 text-xs">
+                              <option value="SOCIAL_COVER">社媒封面氛围图</option>
+                              <option value="PROJECT_HEADER">项目内容头图</option>
+                            </select>
+                          </label>
+                          <label className="block" htmlFor="asset-prompt">
+                            <span className="mb-1.5 block text-xs text-muted-foreground">画面要求</span>
+                            <Textarea id="asset-prompt" value={assetPrompt} onChange={(event) => {
+                              setAssetPrompt(event.target.value);
+                              setAssetRequestId(null);
+                            }} maxLength={4000} className="min-h-24 resize-y text-xs leading-5" placeholder="例如：深色科技氛围，突出项目的开源与自动化感，不要文字和数据图表。" disabled={assetBusy} />
+                          </label>
+                          <Button className="w-full" onClick={requestAsset} disabled={assetBusy || !assetPrompt.trim()}>
+                            <ImageIcon data-icon="inline-start" />{assetBusy ? '保存中' : '申请生成图片'}
+                          </Button>
+                          <p className="text-[11px] text-muted-foreground">GPU 自动预算为 0，保存请求后还需要人工批准。</p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">当前内容版本已有 2 个 AI 图片候选。</p>
+                      )}
+
+                      {historicalAssets.length ? (
+                        <details className="border-t border-border pt-3">
+                          <summary className="cursor-pointer text-xs text-muted-foreground">较早内容版本的图片 · {historicalAssets.length}</summary>
+                          <div className="mt-2 space-y-2">
+                            {historicalAssets.map((asset) => (
+                              <p key={asset.id} className="text-xs text-muted-foreground">
+                                v{asset.source_version_number} · {assetTypeLabels[asset.asset_type]} · {assetStatusLabels[asset.status]}
+                              </p>
+                            ))}
+                          </div>
+                        </details>
+                      ) : null}
+                    </div>
+                  </details>
                 ) : null}
                 <details className="border-t border-border pt-4">
                   <summary className="cursor-pointer text-sm font-medium">质量检查</summary>

@@ -28,6 +28,8 @@ from app.core.enums import (
     ContentQualityStatus,
     ContentVersionKind,
     EvidenceType,
+    GeneratedAssetStatus,
+    GeneratedAssetType,
     JobStatus,
     JobType,
     PersonaExampleType,
@@ -766,3 +768,78 @@ class PersonaLearningEvent(IdMixin, Base):
     signal_keys: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class GeneratedAsset(IdMixin, TimestampMixin, Base):
+    """绑定具体内容版本的异步生成素材。
+
+    URL 是供应商结果线索，不假设永久有效；只有实际复制到自有存储后才填写
+    storage_path。完整 V2 results/usage 放在 result_data，避免只保存第一张图。
+    """
+
+    __tablename__ = "generated_assets"
+    __table_args__ = (
+        CheckConstraint("source_version_number > 0", name="ck_generated_assets_version_positive"),
+        UniqueConstraint("job_id", name="uq_generated_assets_job"),
+        UniqueConstraint(
+            "owner_id", "request_id", name="uq_generated_assets_owner_request"
+        ),
+        UniqueConstraint(
+            "owner_id",
+            "approval_request_id",
+            name="uq_generated_assets_owner_approval_request",
+        ),
+        UniqueConstraint(
+            "provider", "provider_task_id", name="uq_generated_assets_provider_task"
+        ),
+        Index(
+            "idx_generated_assets_draft_version_created",
+            "content_draft_id",
+            "source_version_number",
+            "created_at",
+        ),
+        Index("idx_generated_assets_owner_status", "owner_id", "status"),
+    )
+
+    owner_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    content_draft_id: Mapped[str] = mapped_column(
+        ForeignKey("content_drafts.id", ondelete="CASCADE"), nullable=False
+    )
+    content_version_id: Mapped[str] = mapped_column(
+        ForeignKey("content_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    job_id: Mapped[str] = mapped_column(
+        ForeignKey("system_jobs.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    asset_type: Mapped[GeneratedAssetType] = mapped_column(
+        enum_column(GeneratedAssetType, "generated_asset_type"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(120), nullable=False)
+    workflow: Mapped[str | None] = mapped_column(String(200))
+    provider_task_id: Mapped[str | None] = mapped_column(String(200))
+    request_id: Mapped[str] = mapped_column(String(200), nullable=False)
+    approval_request_id: Mapped[str | None] = mapped_column(String(200))
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[GeneratedAssetStatus] = mapped_column(
+        enum_column(GeneratedAssetStatus, "generated_asset_status"),
+        default=GeneratedAssetStatus.REQUESTED,
+        nullable=False,
+    )
+    result_url: Mapped[str | None] = mapped_column(String(4096))
+    storage_path: Mapped[str | None] = mapped_column(String(2048))
+    result_data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    estimated_cost_cny: Mapped[Decimal] = mapped_column(
+        Numeric(12, 4), default=Decimal("0"), nullable=False
+    )
+    actual_cost_cny: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
+    error_code: Mapped[str | None] = mapped_column(String(120))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

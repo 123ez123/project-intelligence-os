@@ -12,6 +12,8 @@ from app.core.enums import (
     ContentVersionKind,
     EvidenceType,
     FindingSeverity,
+    GeneratedAssetStatus,
+    GeneratedAssetType,
     JobStatus,
     PersonaExampleType,
     PersonaSuggestionStatus,
@@ -437,6 +439,53 @@ class ContentVersionRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class GeneratedAssetRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    project_id: str
+    content_draft_id: str
+    content_version_id: str
+    source_version_number: int
+    asset_type: GeneratedAssetType
+    provider: str
+    provider_task_id: str | None
+    prompt: str
+    status: GeneratedAssetStatus
+    result_url: str | None
+    storage_path: str | None
+    estimated_cost_cny: Decimal
+    actual_cost_cny: Decimal | None
+    error_code: str | None
+    error_message: str | None
+    approved_at: datetime | None
+    submitted_at: datetime | None
+    completed_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class GeneratedAssetCreateRequest(BaseModel):
+    asset_type: GeneratedAssetType
+    prompt: str = Field(min_length=1, max_length=10_000)
+    expected_version_number: int = Field(gt=0)
+    request_id: str = Field(min_length=8, max_length=160, pattern=r"^[A-Za-z0-9._:-]+$")
+
+
+class GeneratedAssetApprovalRequest(BaseModel):
+    approval_request_id: str = Field(
+        min_length=8,
+        max_length=160,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
+
+
+class GeneratedAssetQueueResponse(BaseModel):
+    created: bool
+    asset: GeneratedAssetRead
+    job: JobRead
+
+
 class ContentDraftDetailResponse(ContentDraftSummaryRead):
     body: str
     quality_report: dict[str, Any]
@@ -452,6 +501,7 @@ class ContentDraftDetailResponse(ContentDraftSummaryRead):
     ready_version_number: int | None
     versions: list[ContentVersionRead]
     learning_events: list[PersonaLearningEventRead]
+    generated_assets: list[GeneratedAssetRead]
 
 
 class ContentWorkspaceResponse(BaseModel):

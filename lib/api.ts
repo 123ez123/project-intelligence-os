@@ -280,6 +280,40 @@ export type PersonaLearningEvent = {
   created_at: string;
 };
 
+export type GeneratedAsset = {
+  id: string;
+  project_id: string;
+  content_draft_id: string;
+  content_version_id: string;
+  source_version_number: number;
+  asset_type: 'SOCIAL_COVER' | 'PROJECT_HEADER';
+  provider: string;
+  provider_task_id: string | null;
+  prompt: string;
+  status:
+    | 'REQUESTED'
+    | 'WAITING_APPROVAL'
+    | 'QUEUED'
+    | 'SUBMITTING'
+    | 'SUBMIT_UNKNOWN'
+    | 'RUNNING'
+    | 'CANCEL_REQUESTED'
+    | 'SUCCEEDED'
+    | 'FAILED'
+    | 'CANCELLED';
+  result_url: string | null;
+  storage_path: string | null;
+  estimated_cost_cny: string;
+  actual_cost_cny: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  approved_at: string | null;
+  submitted_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type ContentDraftDetail = ContentDraftItem & {
   body: string;
   quality_report: {
@@ -299,6 +333,7 @@ export type ContentDraftDetail = ContentDraftItem & {
   ready_version_number: number | null;
   versions: ContentVersion[];
   learning_events: PersonaLearningEvent[];
+  generated_assets: GeneratedAsset[];
 };
 
 export type DataResult<T> = {

@@ -202,3 +202,21 @@ class ContentVersionKind(StrEnum):
 
 class PersonaLearningEventType(StrEnum):
     CONTENT_EDIT = "CONTENT_EDIT"
+
+
+class GeneratedAssetType(StrEnum):
+    SOCIAL_COVER = "SOCIAL_COVER"
+    PROJECT_HEADER = "PROJECT_HEADER"
+
+
+class GeneratedAssetStatus(StrEnum):
+    REQUESTED = "REQUESTED"
+    WAITING_APPROVAL = "WAITING_APPROVAL"
+    QUEUED = "QUEUED"
+    SUBMITTING = "SUBMITTING"
+    SUBMIT_UNKNOWN = "SUBMIT_UNKNOWN"
+    RUNNING = "RUNNING"
+    CANCEL_REQUESTED = "CANCEL_REQUESTED"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"

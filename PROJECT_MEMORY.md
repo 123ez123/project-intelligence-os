@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 8（真实用户编辑、真实 LLM 内容生成与 Phase 5 真实 Docker 验收待补）**
+**当前实现里程碑：Phase 9（真实用户编辑、真实 LLM/RunningHub 任务与 Phase 5 真实 Docker 验收待补）**
 
-X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste 和多草稿 Suggestion 闸门。当前没有用户真实编辑样本，因此不宣称已学会用户的真实偏好；也没有配置用户授权的真实 LLM Key，未执行真实付费内容生成。下一开发里程碑是 Phase 9；Phase 5 仍无真实 Docker L2 结果。
+X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste、多草稿 Suggestion 闸门，以及 RunningHub ImageProvider / Generated Asset 的异步与批准合同。当前没有用户真实编辑、真实 LLM 或 RunningHub GPU 样本，也没有对象存储永久副本；下一开发里程碑是 Phase 10；Phase 5 仍无真实 Docker L2 结果。
 
 # 5. Current State
 
@@ -79,6 +79,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 6 已完成：Persona 三层记忆、Voice、Rules、Examples、Suggestion 多证据与人工审批边界已建立。
 - Phase 7 已完成：X / 小红书草稿 Job、固定证据与 Persona 输入、独立 AI Taste / Fact Gate、一次返修上限和 Review Inbox 已建立。
 - Phase 8 已实现：不可变 Content Version、结构化 Diff、幂等 Learning Event、Recent Taste、多草稿 Suggestion 闸门和版本绑定 Ready 已建立。
+- Phase 9 已实现：RunningHubProvider、异步 Generated Asset、GPU ¥0 批准闸门、V2 查询、未知提交保护、取消核对和成本追踪已建立。
 - Dashboard 和 Projects 只读真实 API；未连接、空数据和未配置 LLM 都显示真实状态，不使用演示数据。
 
 # 6. Completed
@@ -106,6 +107,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 7 后端自动测试已增至 82 项；真实空状态、必需输入拒绝、幂等入队、原子领取、不可引用 Claim 边界、L1/C 伪“实测”表述拦截、最多一次返修和干净草稿不循环改写已通过受控 Fake Provider 验证。
 - Phase 8 后端自动测试已增至 87 项；不可变 AI / 用户版本、幂等编辑、过期写入拦截、事实边界、多草稿 Suggestion 闸门和接受前不改长期规则已通过受控测试。
 - Phase 8 前端 Lint / 生产构建、SQLite fresh 升降级、带现有 Ready 草稿的 `0008 -> 0009` 回填和 PostgreSQL 方言 646 行离线 DDL 编译已通过；尚未在真实 PostgreSQL 实例执行。
+- Phase 9 后端自动测试、前端 Lint / 生产构建、SQLite fresh 升降级和 PostgreSQL 离线 DDL 已通过；真实 PostgreSQL、RunningHub GPU 和对象存储仍未执行。
 
 # 7. Known Issues
 
@@ -126,15 +128,15 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - 当前没有真实用户草稿修改；Phase 8 的 Version / Diff / Learning / Suggestion 只经过受控测试数据，不得宣称已学会真实用户偏好。
 - Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
+- 当前没有真实 RunningHub Key、工作流、GPU 任务或对象存储；Phase 9 仅使用受控 Fake HTTP/Provider 验证，不宣称真实生图或真实成本已验收。
 
 # 8. Next Milestone
 
-**Phase 9：RunningHub ImageProvider + Generated Asset**
+**Phase 10：完整闭环回归**
 
-1. 实现可替换 `ImageProvider` 的 RunningHub 异步提交、轮询、取回、取消和错误归一。
-2. 保存 Generated Asset 与其来源草稿、版本、Prompt、Provider 任务和成本，不覆盖 Phase 8 内容历史。
-3. GPU 自动预算仍为 ¥0，未批准不提交真实生图任务。
-4. 不引入自动发布；Phase 10 再做完整闭环回归。
+1. 串联 Discovery → Research → Test → Save → Content → Review，并检查每道证据和批准闸门。
+2. 覆盖 Job 重启、Provider 超时、预算、内容版本、图片资产和人工审核的跨模块状态一致性。
+3. 不引入自动发布；保留人工 Ready / Publish 边界。
 
 # 9. Future Roadmap
 
