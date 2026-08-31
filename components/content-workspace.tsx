@@ -356,6 +356,28 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
     }
   }
 
+  async function cancelAsset(asset: GeneratedAsset) {
+    if (!result.apiBaseUrl) return;
+    setAssetBusy(true);
+    setAssetNotice(null);
+    try {
+      const response = await fetch(`${result.apiBaseUrl}/api/v1/assets/${asset.id}/cancel`, { method: 'POST' });
+      const payload = await response.json().catch(() => null) as GeneratedAsset | { detail?: string } | null;
+      if (!response.ok || !payload || !('id' in payload)) {
+        setAssetNotice(assetErrorMessage(payload && 'detail' in payload ? payload.detail : undefined, '取消没有生效。'));
+        return;
+      }
+      replaceAsset(payload as GeneratedAsset);
+      setAssetNotice((payload as GeneratedAsset).status === 'CANCEL_REQUESTED'
+        ? '已请求取消；Provider 确认前可能仍产生费用。'
+        : '图片请求已取消。');
+    } catch {
+      setAssetNotice('无法连接后端，取消没有生效。');
+    } finally {
+      setAssetBusy(false);
+    }
+  }
+
   function beginEditing() {
     if (!detail) return;
     setEditTitle(detail.title);
@@ -656,8 +678,10 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                                 {asset.status === 'SUCCEEDED' && asset.result_url ? (
                                   // Provider 返回的是内容素材，只在成功后显示；数据卡不走此链路。
                                   <Image src={asset.result_url} alt={`${assetTypeLabels[asset.asset_type]} 候选`} width={64} height={64} unoptimized className="size-16 shrink-0 rounded-md border border-border object-cover" />
-                                ) : asset.status === 'FAILED' || asset.status === 'SUBMIT_UNKNOWN' ? (
+                                ) : asset.status === 'FAILED' ? (
                                   <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-300" aria-hidden="true" />
+                                ) : asset.status === 'SUBMIT_UNKNOWN' ? (
+                                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-amber-300" aria-hidden="true" />
                                 ) : ['QUEUED', 'SUBMITTING', 'RUNNING', 'CANCEL_REQUESTED'].includes(asset.status) ? (
                                   <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
                                 ) : (
@@ -679,6 +703,17 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                                     v{asset.source_version_number} · 预估 {asset.estimated_cost_cny} 元
                                     {asset.actual_cost_cny ? ` · 实际 ${asset.actual_cost_cny} 元` : ''}
                                   </p>
+                                  {['WAITING_APPROVAL', 'QUEUED', 'RUNNING'].includes(asset.status) ? (
+                                    <Button
+                                      className="mt-2 h-7 px-2 text-[11px]"
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => cancelAsset(asset)}
+                                      disabled={assetBusy}
+                                    >
+                                      取消请求
+                                    </Button>
+                                  ) : null}
                                 </div>
                               </div>
                             </section>

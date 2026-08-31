@@ -179,11 +179,18 @@ class RunningHubProvider:
             raise ImageProviderSubmitUnknown(
                 "RunningHub accepted response without a task id; submission outcome is unknown"
             )
+        raw_status = data.get("taskStatus") or "QUEUED"
+        try:
+            normalized_status = self._normalize_status(raw_status)
+        except ImageProviderMalformedResponse:
+            # taskId 已可信地返回，但状态枚举可能随供应商灰度升级而变化。
+            # 此时不能释放预算或再次提交，只能把任务交给人工核对。
+            normalized_status = "SUBMIT_UNKNOWN"
         return ImageTask(
             provider_task_id=str(task_id),
-            status=self._normalize_status(data.get("taskStatus") or "QUEUED"),
+            status=normalized_status,
             estimated_cost_cny=self.estimated_cost_cny,
-            raw_metadata={"client_id": data.get("clientId")},
+            raw_metadata={"client_id": data.get("clientId"), "raw_task_status": raw_status},
         )
 
     async def poll(self, provider_task_id: str) -> ImageTask:
@@ -221,10 +228,19 @@ class RunningHubProvider:
         if parsed_url.scheme != "https" or not parsed_url.netloc:
             raise ImageProviderMalformedResponse("RunningHub result URL is not a valid HTTPS URL")
         usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
-        consume = _decimal(usage.get("consumeMoney") or body.get("consumeMoney"))
-        third_party = _decimal(
-            usage.get("thirdPartyConsumeMoney") or body.get("thirdPartyConsumeMoney")
+        # 不能用 ``or`` 取字段：供应商返回数字 0 时，0 是有效的真实成本而不是缺失。
+        consume_raw = (
+            usage["consumeMoney"]
+            if "consumeMoney" in usage
+            else body.get("consumeMoney")
         )
+        third_party_raw = (
+            usage["thirdPartyConsumeMoney"]
+            if "thirdPartyConsumeMoney" in usage
+            else body.get("thirdPartyConsumeMoney")
+        )
+        consume = _decimal(consume_raw)
+        third_party = _decimal(third_party_raw)
         # 官方字段的合计语义未在文档中完全说明；两项都出现时按相加保守记账，
         # 避免把第三方费用遗漏。原始 usage 会一并保存，后续可用账单校正。
         actual_cost = (

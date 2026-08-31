@@ -8,6 +8,7 @@ from app.assets.service import (
     cancel_asset,
     create_asset_request,
     poll_asset,
+    reconcile_unknown_asset,
     submit_approved_asset,
 )
 from app.core.enums import GeneratedAssetStatus, GeneratedAssetType
@@ -137,3 +138,36 @@ async def test_duplicate_request_is_idempotent_and_cancelled_attempt_counts_to_l
     await _request(session, owner, draft, "asset-limit-2")
     with pytest.raises(ValueError, match="最多保留 2 个"):
         await _request(session, owner, draft, "asset-limit-3")
+
+
+@pytest.mark.asyncio
+async def test_unknown_submission_can_be_manually_reconciled_to_success(session, owner):
+    draft = await _make_draft(session, owner, suffix="asset-reconcile")
+    asset = await _request(session, owner, draft, "asset-reconcile-1")
+    await approve_asset(
+        session,
+        owner_id=owner.id,
+        asset_id=asset.id,
+        approval_request_id="approval-reconcile-1",
+    )
+    unknown = await submit_approved_asset(
+        session,
+        asset_id=asset.id,
+        provider=FakeImageProvider(unknown=True),
+        timeout_seconds=10,
+    )
+    assert unknown.status == GeneratedAssetStatus.SUBMIT_UNKNOWN
+    reconciled = await reconcile_unknown_asset(
+        session,
+        owner_id=owner.id,
+        asset_id=asset.id,
+        outcome="SUCCEEDED",
+        provider_task_id="rh-confirmed-1",
+        result_url="https://cdn.example/reconciled.png",
+        actual_cost_cny=Decimal("0.60"),
+        note="后台已确认任务完成",
+    )
+    assert reconciled.status == GeneratedAssetStatus.SUCCEEDED
+    assert reconciled.provider_task_id == "rh-confirmed-1"
+    assert reconciled.result_data["manual_reconciliation"]["outcome"] == "SUCCEEDED"
+    assert reconciled.actual_cost_cny == Decimal("0.60")

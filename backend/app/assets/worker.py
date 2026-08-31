@@ -73,27 +73,33 @@ async def process_image_jobs(
             await session.commit()
             submit_unknown += 1
             continue
-        if asset.status == GeneratedAssetStatus.QUEUED:
-            result = await submit_approved_asset(
-                session,
-                asset_id=asset.id,
-                provider=provider,
-                timeout_seconds=timeout_seconds,
-            )
-            if result.status == GeneratedAssetStatus.RUNNING:
-                submitted += 1
-            elif result.status == GeneratedAssetStatus.SUBMIT_UNKNOWN:
-                submit_unknown += 1
+        try:
+            if asset.status == GeneratedAssetStatus.QUEUED:
+                result = await submit_approved_asset(
+                    session,
+                    asset_id=asset.id,
+                    provider=provider,
+                    timeout_seconds=timeout_seconds,
+                )
+                if result.status == GeneratedAssetStatus.RUNNING:
+                    submitted += 1
+                elif result.status == GeneratedAssetStatus.SUBMIT_UNKNOWN:
+                    submit_unknown += 1
+                elif result.status == GeneratedAssetStatus.FAILED:
+                    failed += 1
+                continue
+
+            result = await poll_asset(session, asset_id=asset.id, provider=provider)
+            polled += 1
+            if result.status == GeneratedAssetStatus.SUCCEEDED:
+                succeeded += 1
             elif result.status == GeneratedAssetStatus.FAILED:
                 failed += 1
-            continue
-
-        result = await poll_asset(session, asset_id=asset.id, provider=provider)
-        polled += 1
-        if result.status == GeneratedAssetStatus.SUCCEEDED:
-            succeeded += 1
-        elif result.status == GeneratedAssetStatus.FAILED:
+        except Exception:
+            # 单个坏任务不得阻塞同批其他图片；业务状态由 service 的明确错误路径负责，
+            # 这里只记录失败计数并继续处理下一项，避免 Worker 整批崩溃。
             failed += 1
+            await session.rollback()
 
     return ImageWorkerSummary(
         submitted=submitted,

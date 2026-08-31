@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 9（真实用户编辑、真实 LLM/RunningHub 任务与 Phase 5 真实 Docker 验收待补）**
+**当前实现里程碑：Phase 10（真实用户编辑、真实 LLM/RunningHub 任务与 Phase 5 真实 Docker 验收待补）**
 
-X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste、多草稿 Suggestion 闸门，以及 RunningHub ImageProvider / Generated Asset 的异步与批准合同。当前没有用户真实编辑、真实 LLM 或 RunningHub GPU 样本，也没有对象存储永久副本；下一开发里程碑是 Phase 10；Phase 5 仍无真实 Docker L2 结果。
+X / 小红书证据约束草稿之上，已建立不可变 Content Version、结构化 Diff、Learning Event、Recent Taste、多草稿 Suggestion 闸门，以及 RunningHub ImageProvider / Generated Asset 的异步与批准合同。当前没有用户真实编辑、真实 LLM 或 RunningHub GPU 样本，也没有对象存储永久副本；下一开发里程碑是 Phase 11；Phase 5 仍无真实 Docker L2 结果。
 
 # 5. Current State
 
@@ -108,6 +108,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 8 后端自动测试已增至 87 项；不可变 AI / 用户版本、幂等编辑、过期写入拦截、事实边界、多草稿 Suggestion 闸门和接受前不改长期规则已通过受控测试。
 - Phase 8 前端 Lint / 生产构建、SQLite fresh 升降级、带现有 Ready 草稿的 `0008 -> 0009` 回填和 PostgreSQL 方言 646 行离线 DDL 编译已通过；尚未在真实 PostgreSQL 实例执行。
 - Phase 9 后端自动测试、前端 Lint / 生产构建、SQLite fresh 升降级和 PostgreSQL 离线 DDL 已通过；真实 PostgreSQL、RunningHub GPU 和对象存储仍未执行。
+- Phase 10 后端自动测试已增至 103 项；Discovery → Research → Test → Save → Content → Review 的身份、内容版本、图片资产、提交未知、人工核对、取消竞态和 Worker 重启边界已通过受控回归；没有新增自动发布能力。
 
 # 7. Known Issues
 
@@ -132,11 +133,13 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 
 # 8. Next Milestone
 
-**Phase 10：完整闭环回归**
+**Phase 11：真实基础设施验收（条件具备后执行）**
 
-1. 串联 Discovery → Research → Test → Save → Content → Review，并检查每道证据和批准闸门。
-2. 覆盖 Job 重启、Provider 超时、预算、内容版本、图片资产和人工审核的跨模块状态一致性。
+1. 在用户授权和环境具备时执行真实 PostgreSQL 迁移、Docker L2、RunningHub GPU 和对象存储验收。
+2. 用只读或受控样本验证 Scheduler 长时间运行、Provider 超时和真实账单对账；没有授权时保持未执行。
 3. 不引入自动发布；保留人工 Ready / Publish 边界。
+
+Phase 10 的详细验收记录见 `docs/PHASE_10_CLOSED_LOOP_REGRESSION.md`。下一步是按真实基础设施可用性补 PostgreSQL、Docker L2、RunningHub GPU、对象存储和 Scheduler 长时间运行验收。
 
 # 9. Future Roadmap
 
@@ -150,6 +153,7 @@ X / 小红书证据约束草稿之上，已建立不可变 Content Version、结
 - Phase 8：Content Version/Diff、Persona Learning Event/Suggestion。
 - Phase 9：RunningHub ImageProvider。
 - Phase 10：Discovery → Research → Test → Save → Content → Review 全链路回归。
+- Phase 11：真实基础设施验收（按授权和环境条件执行）。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope

@@ -45,6 +45,7 @@ from app.api.schemas import (
     ContentWorkspaceResponse,
     GeneratedAssetApprovalRequest,
     GeneratedAssetCreateRequest,
+    GeneratedAssetReconciliationRequest,
     GeneratedAssetQueueResponse,
     GeneratedAssetRead,
     SecurityFindingRead,
@@ -78,7 +79,12 @@ from app.content.queries import (
 )
 from app.content.learning import save_user_edit
 from app.content.service import queue_content_draft
-from app.assets.service import approve_asset, cancel_asset, create_asset_request
+from app.assets.service import (
+    approve_asset,
+    cancel_asset,
+    create_asset_request,
+    reconcile_unknown_asset,
+)
 from app.providers.factory import ProviderConfigurationError, create_image_provider
 from app.providers.runninghub import ImageProviderError
 from app.persona.service import (
@@ -1052,4 +1058,36 @@ async def cancel_generated_asset(
         close = getattr(provider, "close", None)
         if close is not None:
             await close()
+    return GeneratedAssetRead.model_validate(asset)
+
+
+@router.post(
+    "/api/v1/assets/{asset_id}/reconcile",
+    response_model=GeneratedAssetRead,
+    tags=["content"],
+)
+async def reconcile_generated_asset(
+    asset_id: str,
+    payload: GeneratedAssetReconciliationRequest,
+    session: AsyncSession = Depends(get_session),
+) -> GeneratedAssetRead:
+    """人工核对提交未知的任务，记录远端任务、结果和费用后再恢复轮询或结算。"""
+
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
+    try:
+        asset = await reconcile_unknown_asset(
+            session,
+            owner_id=owner.id,
+            asset_id=asset_id,
+            outcome=payload.outcome,
+            provider_task_id=payload.provider_task_id,
+            result_url=payload.result_url,
+            actual_cost_cny=payload.actual_cost_cny,
+            note=payload.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return GeneratedAssetRead.model_validate(asset)

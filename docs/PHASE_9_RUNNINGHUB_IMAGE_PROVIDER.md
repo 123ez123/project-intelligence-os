@@ -37,6 +37,7 @@ V2 查询 → SUCCEEDED / FAILED
 - `POST /api/v1/assets/{asset_id}/approve`：批准一次 GPU 请求，才把 Job 放入队列。
 - `GET /api/v1/assets/{asset_id}`：读取单个资产状态。
 - `POST /api/v1/assets/{asset_id}/cancel`：取消待处理或已提交任务；已提交任务采用 best-effort 状态核对。
+- `POST /api/v1/assets/{asset_id}/reconcile`：人工核对 `SUBMIT_UNKNOWN`，可补录远端 task ID、结果 URL、实际费用，并恢复轮询或结算。
 - `image-process-assets --limit N`：一次提交/轮询已批准任务；不会把不确定提交重新排队。
 
 ## 界面边界

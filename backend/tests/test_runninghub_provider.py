@@ -209,3 +209,42 @@ async def test_result_requires_https_and_keeps_both_cost_components():
     ) as client:
         with pytest.raises(ImageProviderMalformedResponse):
             await make_provider(client).get_result("rh-5")
+
+
+@pytest.mark.asyncio
+async def test_result_preserves_numeric_zero_cost_instead_of_treating_it_as_missing():
+    def free_result(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "taskId": "rh-free",
+                "status": "SUCCESS",
+                "results": [{"url": "https://cdn.test/free.png"}],
+                "usage": {"consumeMoney": 0, "thirdPartyConsumeMoney": 0},
+            },
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(free_result), base_url="https://runninghub.test"
+    ) as client:
+        result = await make_provider(client).get_result("rh-free")
+    assert result.usage.actual_cost_cny == Decimal("0")
+
+
+@pytest.mark.asyncio
+async def test_task_id_with_unknown_status_is_manual_reconciliation_state():
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "code": 0,
+                "data": {"taskId": "rh-new-status", "taskStatus": "PAUSED_BY_PROVIDER"},
+            },
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://runninghub.test"
+    ) as client:
+        task = await make_provider(client).submit(image_request())
+    assert task.provider_task_id == "rh-new-status"
+    assert task.status == "SUBMIT_UNKNOWN"

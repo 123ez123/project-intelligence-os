@@ -480,6 +480,14 @@ class GeneratedAssetApprovalRequest(BaseModel):
     )
 
 
+class GeneratedAssetReconciliationRequest(BaseModel):
+    outcome: Literal["RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
+    provider_task_id: str | None = Field(default=None, min_length=1, max_length=200)
+    result_url: str | None = Field(default=None, max_length=4096)
+    actual_cost_cny: Decimal | None = Field(default=None, ge=0)
+    note: str = Field(default="", max_length=2_000)
+
+
 class GeneratedAssetQueueResponse(BaseModel):
     created: bool
     asset: GeneratedAssetRead

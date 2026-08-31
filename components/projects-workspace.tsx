@@ -74,6 +74,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
   const [selected, setSelected] = useState<ProjectItem | null>(null);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [items, setItems] = useState(result.data?.items ?? []);
   const [saving, setSaving] = useState(false);
   const detailRequestId = useRef(0);
@@ -96,15 +97,20 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     const requestId = ++detailRequestId.current;
     setSelected(project);
     setDetail(null);
+    setDetailError(null);
     if (!result.apiBaseUrl) return;
     setDetailLoading(true);
     try {
       const response = await fetch(`${result.apiBaseUrl}/api/v1/projects/${project.id}`);
-      if (response.ok && requestId === detailRequestId.current) {
+      if (!response.ok) throw new Error('项目详情暂时无法读取。');
+      if (requestId === detailRequestId.current) {
         setDetail((await response.json()) as ProjectDetail);
       }
-    } catch {
-      // 详情请求失败时仍保留列表摘要，不用假数据填补。
+    } catch (error) {
+      // 详情失败时保留列表摘要，同时给出可理解的反馈，不用假数据填补。
+      if (requestId === detailRequestId.current) {
+        setDetailError(error instanceof Error ? error.message : '项目详情暂时无法读取。');
+      }
     } finally {
       if (requestId === detailRequestId.current) setDetailLoading(false);
     }
@@ -114,6 +120,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     detailRequestId.current += 1;
     setSelected(null);
     setDetail(null);
+    setDetailError(null);
     setDetailLoading(false);
   }
 
@@ -259,6 +266,8 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
                 ) : null}
                 {detailLoading ? (
                   <p className="text-xs text-muted-foreground">正在读取详细证据…</p>
+                ) : detailError ? (
+                  <p className="rounded-md border border-amber-400/20 bg-amber-400/[0.04] px-3 py-2 text-xs text-amber-100/90">{detailError} 列表摘要仍可查看。</p>
                 ) : detail ? (
                   <>
                     {detail.research_report?.analysis ? (

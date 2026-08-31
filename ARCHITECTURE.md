@@ -290,7 +290,7 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 - `content-queue-draft / content-process-drafts`：Phase 7 幂等入队和经预算闸门的单次 Worker 入口。
 - `PATCH /api/v1/content/drafts/{id}`：Phase 8 基于当前版本的幂等编辑、Version / Diff / Learning Event 合同。
 - `GET /api/v1/content/drafts/{id}` 同时返回版本历史和该草稿 Learning Event；Ready 端点要求客户端传入期望版本号。
-- `POST /api/v1/content/drafts/{id}/assets`、`POST /api/v1/assets/{id}/approve`、`GET /api/v1/assets/{id}` 和取消端点：Phase 9 Generated Asset 合同。
+- `POST /api/v1/content/drafts/{id}/assets`、`POST /api/v1/assets/{id}/approve`、`GET /api/v1/assets/{id}`、取消和人工核对端点：Phase 9 Generated Asset 合同。
 - `image-process-assets`：Phase 9 已批准图片任务的单次提交/轮询 Worker 入口。
 
 V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
@@ -310,6 +310,7 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 | 8 | Version/Diff/Learning/Suggestion | 原稿/最终稿/Diff，长期 Persona 需批准 |
 | 9 | RunningHub ImageProvider | 异步提交/轮询/取结果/成本 |
 | 10 | 端到端回归 | 完整闭环 + 26 项 V0.1 成功标准 |
+| 11 | 真实基础设施验收 | PostgreSQL / Docker L2 / RunningHub / 对象存储（按授权执行） |
 
 ## 8. Main Risks
 
@@ -408,3 +409,11 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 4. `generated_assets` 固定关联具体内容版本；每个版本最多 2 次尝试，取消也计入上限。
 5. 结果 URL、完整 `results/usage` 元数据和保守成本会保存；未接对象存储时 `storage_path` 为空。
 6. 已通过 97 项后端测试、前端 Lint / 生产构建和迁移检查；真实 RunningHub Key、工作流、GPU 任务、供应商账单、对象存储和真实 PostgreSQL 仍未验收。
+
+## 19. Phase 10 Implemented Boundary
+
+1. 通过受控替身回归 Discovery → Research → Test → Save → Content → Review 的跨模块身份链；资产固定关联项目和内容版本。
+2. 内容版本更新会阻止旧版本图片申请和付费提交；旧状态不会通过重试绕过版本闸门。
+3. `SUBMIT_UNKNOWN`、`SUBMITTING` 重启残留和取消/完成竞态均保持人工核对或条件更新，不自动重复付费。
+4. UI 继续遵守 **Complex system, simple surface**：主列表保留判断所需字段，详细研究、证据和图片候选按需进入 Drawer / 折叠区域。
+5. 已通过 103 项后端测试、前端 Lint / 生产构建、迁移和静态检查；真实外部 Provider、PostgreSQL、Docker L2、对象存储和长时间 Scheduler 仍未验收。
