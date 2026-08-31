@@ -43,7 +43,7 @@ uv run --project backend python -m app.cli research-project --project-id <projec
 - `GET /api/v1/projects/{id}`：项目元数据、完整研究和分层证据。
 - `POST /api/v1/projects/{id}/actions`：`SAVE / WATCH / IGNORE / RESTORE`。
 
-当 API 未连接、数据为空或 LLM 未配置时，界面显示真实状态，不回退到演示数据。V0.1 尚无登录鉴权，API 不应直接暴露到公网。
+当 API 未连接、数据为空或 LLM 未配置时，界面显示真实状态，不回退到演示数据。该阶段当时尚无登录鉴权；现已由 Phase 14 的单用户私有 API 边界补齐。
 
 ## 官方依据
 

@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://project_intelligence:change_me_for_local_development@localhost:5432/project_intelligence"
     app_owner_email: str = "owner@local.project-intelligence"
     app_owner_display_name: str = "Owner"
+    # 生产环境未配置时，受保护 API 会安全失败；开发环境允许本机无 Token 调试。
+    api_access_token: str | None = None
 
     job_default_max_retries: int = Field(default=2, ge=0, le=10)
     job_lease_timeout_seconds: int = Field(default=900, ge=30, le=86400)

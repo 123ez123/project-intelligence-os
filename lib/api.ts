@@ -350,7 +350,7 @@ export type DataResult<T> = {
 };
 
 function configuredApiBase(): string | null {
-  const value = process.env.API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL;
+  const value = process.env.API_BASE_URL;
   return value ? value.replace(/\/$/, '') : null;
 }
 
@@ -363,6 +363,9 @@ async function load<T>(path: string): Promise<DataResult<T>> {
     const response = await fetch(`${apiBaseUrl}${path}`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(5000),
+      headers: process.env.API_ACCESS_TOKEN
+        ? { Authorization: `Bearer ${process.env.API_ACCESS_TOKEN}` }
+        : undefined,
     });
     if (!response.ok) {
       return { state: 'error', data: null, apiBaseUrl };
@@ -373,7 +376,8 @@ async function load<T>(path: string): Promise<DataResult<T>> {
     return {
       state: Array.isArray(items) && items.length === 0 ? 'empty' : 'ready',
       data,
-      apiBaseUrl,
+      // 浏览器写操作统一经过同源 Server Proxy，真实后端地址和 Token 不下发。
+      apiBaseUrl: '/api/backend',
     };
   } catch {
     return { state: 'error', data: null, apiBaseUrl };

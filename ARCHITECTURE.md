@@ -295,7 +295,7 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 - `POST /api/v1/content/drafts/{id}/assets`、`POST /api/v1/assets/{id}/approve`、`GET /api/v1/assets/{id}`、取消和人工核对端点：Phase 9 Generated Asset 合同。
 - `image-process-assets`：Phase 9 已批准图片任务的单次提交/轮询 Worker 入口。
 
-V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应直接暴露在公网。
+Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，未配置 Token 时 fail closed；Telegram webhook 使用独立 Secret + allowlist，健康/就绪端点仅供平台探测。
 
 ## 7. Phase Breakdown
 
@@ -315,6 +315,8 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 | 11 | 真实基础设施验收 | PostgreSQL / Docker L2 / RunningHub / 对象存储（按授权执行） |
 | 12 | HN / Reddit / Persistent Scheduler | 三来源统一 Candidate、跨来源去重、重启补跑、来源失败隔离 |
 | 13 | 真实运行试航 | GitHub/HN 真实只读运行、积压/异常摘要、3–7 天稳定性证据 |
+| 14 | 单用户 API 访问边界 | 私有工作台鉴权、健康检查和 Telegram webhook 最小暴露 |
+| 15 | 运行部署契约 | API/Scheduler 双进程、健康检查、重启策略和连续运行准备 |
 
 ## 8. Main Risks
 
@@ -435,3 +437,16 @@ V0.1 开始时需加单用户访问边界；在未设置鉴权前，API 不应�
 3. Scheduler 只持久化日程并提交 Job；Worker 执行业务。停机错过多个周期时只补一个 Job，避免恢复请求风暴。
 4. 一个来源失败只失败自己的 Job；未配置 Reddit 时明确记录配置缺失，不阻断 GitHub/HN。
 5. Dashboard 只展示自动采集结论和来源数，保持 **Complex system, simple surface**。
+
+## 22. Phase 13 Real Discovery Pilot Boundary
+
+1. 一次性数据库真实执行三个来源 Job：GitHub/HN 成功，Reddit 配置缺失只失败自己的 Job。
+2. 真实 HN 样本暴露 `openai/embedder` 错杀后，规则补入有证据的术语；社区高互动仍不能绕过主题相关性。
+3. 本阶段只证明单次公开只读链路，不把它写成 3–7 天稳定运行、真实 Reddit 或生产数据库验收。
+
+## 23. Phase 14 Private API Boundary
+
+1. 生产工作台 API 使用单用户 Bearer；缺失 Token 返回 503，错误 Token 返回 401，开发环境才允许无 Token 本机调试。
+2. Sites SSR 直接读 API，浏览器写操作经同源服务端代理；`API_BASE_URL` 和 `API_ACCESS_TOKEN` 都不使用 `NEXT_PUBLIC_` 前缀。
+3. `/health`、`/ready` 和 Telegram webhook 采用各自最小暴露边界；Webhook 不依赖工作台 Bearer，避免破坏 Telegram 官方投递。
+4. 该边界不是公开登录或 RBAC；单用户 V0.1 不扩建账号系统。

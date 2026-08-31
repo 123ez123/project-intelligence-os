@@ -160,6 +160,8 @@ Phase 10/11 历史验收：闭环回归与基础设施预检已完成；真实 P
 
 Phase 12：HN/Reddit Adapter、统一 Candidate、跨来源去重和持久化 Scheduler 已实现。一次运行使用 `cd backend && uv run python -m app.cli scheduler-tick`，常驻使用 `scheduler-serve`。当前自动测试 111 项通过；真实连续运行结论需 Phase 13 取证。
 
+Phase 13/14：GitHub/HN 真实只读试航成功，Reddit 未配置时保持单源失败；真实样本已推动规则修正。生产 API 现为 fail-closed Bearer，Sites 浏览器写操作经同源服务端代理。后端自动测试 115 项通过。
+
 ## 目录说明
 
 ```text
@@ -175,7 +177,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 12 已完成 GitHub/HN/Reddit 统一发现、跨来源去重和持久化 Scheduler；真实 GPU、对象存储、LLM、Reddit OAuth 和 Docker L2 仍待补。
-- 下一步：先做 GitHub/HN 低风险真实试航与 Scheduler 长时间运行记录，再按授权补 Reddit、PostgreSQL、Docker L2、RunningHub 和对象存储验收；继续保留人工 Ready / Publish 边界。
+- 当前：Phase 14 已完成真实公开发现试航和单用户私有 API 边界；真实 GPU、对象存储、LLM、Reddit OAuth 和 Docker L2 仍待补。
+- 下一步：建立 API/Scheduler 运行部署契约和连续运行检查，再按授权补 Reddit、PostgreSQL、Docker L2、RunningHub 和对象存储验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

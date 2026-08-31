@@ -63,7 +63,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 12（三来源自动发现与持久化 Scheduler 已实现；连续运行和真实基础设施验收待补）**
+**当前实现里程碑：Phase 14（真实公开发现试航与单用户私有 API 边界已完成；连续运行和真实基础设施验收待补）**
 
 完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重和数据库持久化 Scheduler。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、对象存储永久副本或真实 Docker L2；下一重点是连续运行证据与具备条件后的真实基础设施验收。
 
@@ -112,13 +112,15 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 10 后端自动测试已增至 103 项；Discovery → Research → Test → Save → Content → Review 的身份、内容版本、图片资产、提交未知、人工核对、取消竞态和 Worker 重启边界已通过受控回归；没有新增自动发布能力。
 - Phase 11 已增加只读 `phase11-readiness` 预检和两项测试；2026-08-31 本机发现 `psql` 客户端和 PostgreSQL 监听，但默认项目 role/database 不存在，且无 Docker/Podman、RunningHub 配置或对象存储，因此没有发起真实调用。
 - Phase 12 后端自动测试增至 111 项；26 项验收已逐条建立证据矩阵，不把模拟 Provider 测试冒充真实外部验收。
+- Phase 13 已用一次性数据库真实只读试航：GitHub/HN 成功、Reddit 未配置时单独失败；真实 HN 错杀样本推动相关词和社区高互动边界修正。
+- Phase 14 已增加生产 API fail-closed Bearer、Sites 同源服务端代理和 Telegram webhook 独立验签边界；后端测试总数增至 115 项。
 
 # 7. Known Issues
 
 - GitHub/HN/Reddit 和持久化 Scheduler 已接入；尚未完成 3–7 天真实常驻运行，Reddit 仍需用户 OAuth 凭据。
 - 现有规则阈值是可调整的 Phase 1 初始假设，不是行业定论；尚需用户真实标注数据调整。
 - 当前未配置用户授权的 OpenAI Key，因此没有执行真实付费初筛/研究；Provider 合同、严格 Schema、错误和成本边界已通过模拟 HTTP 测试。
-- V0.1 尚无登录鉴权，FastAPI 不得直接暴露公网。Sites 托管前端如未配置受保护的 API，会如实显示未连接状态。
+- V0.1 不做公开登录，但 Phase 14 已增加生产环境单用户 Bearer 边界；缺少 `API_ACCESS_TOKEN` 时受保护 API 安全失败。Sites 读写经服务端 Token/同源代理，Token 不下发浏览器。
 - 用户尚未提供 Telegram Token/chat id/公网 webhook，所以未向真实 Telegram 发送消息或修改 Bot 配置。
 - Telegram `sendMessage` 无业务幂等键；进程在远端成功但本地标记 `SENT` 前崩溃的极端情况仍可能重复发送。
 - 当前开发主机没有 Docker/Podman/Colima；Phase 5 迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但没有真实 Docker L2 或真实 PostgreSQL 迁移结果。
@@ -136,11 +138,11 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 8. Next Milestone
 
-**Phase 13：真实运行试航与可观测性（不越过授权边界）**
+**Phase 15：运行部署契约与连续稳定性准备**
 
-1. 用不需要私密凭据的 GitHub/HN 做真实只读试航，保存运行摘要和异常；Reddit 未授权时明确保持未配置。
-2. 为 3–7 天运行建立简洁健康记录、积压和失败来源判断，不做调度数据大屏。
-3. 基础设施具备时再执行 PostgreSQL、Docker L2、RunningHub 和对象存储真实验收；不引入自动发布。
+1. 建立可复制的 API + Scheduler 进程部署契约、健康/重启策略和连续运行检查，不在开发进程里假装生产常驻。
+2. 保持 Sites 前端私有，不自动创建或提交真实 Secret。
+3. 继续保留 3–7 天 Scheduler 稳定性、PostgreSQL、Docker L2、RunningHub 和对象存储真实验收缺口。
 
 26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，三来源自动发现见 `docs/PHASE_12_DISCOVERY_AUTOMATION.md`。下一步先取得低风险真实运行证据，再按环境条件补 PostgreSQL、Docker L2、RunningHub GPU 和对象存储验收。
 
@@ -159,6 +161,8 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 11：真实基础设施验收（按授权和环境条件执行）。
 - Phase 12：GitHub/HN/Reddit 统一采集、跨来源去重、持久化 Scheduler。
 - Phase 13：真实运行试航、积压/异常可观测性和 3–7 天稳定性证据。
+- Phase 14：单用户 API 访问密钥和公网暴露边界，不做公开账号系统。
+- Phase 15：API/Scheduler 部署契约、健康/重启策略与连续运行准备。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope

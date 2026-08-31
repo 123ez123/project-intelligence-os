@@ -27,7 +27,7 @@ uv run --project backend python -m app.cli telegram-set-webhook \
   --url 'https://<你的受保护后端>/api/v1/telegram/webhook'
 ```
 
-这条命令会修改 Bot 的真实 webhook，只应在确认部署地址后由用户执行。V0.1 其他 API 尚无登录鉴权，不要为了 Telegram 而把整个 FastAPI 无保护暴露到公网。
+这条命令会修改 Bot 的真实 webhook，只应在确认部署地址后由用户执行。Phase 14 已保护其他工作台 API；Telegram webhook 仍必须独立通过 Secret Header 和 chat allowlist。
 
 ## 运行命令
 

@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from secrets import compare_digest
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.routes import router
 from app.core.config import get_settings
@@ -33,6 +35,50 @@ app.add_middleware(
     allow_origins=[settings.web_origin],
     allow_credentials=False,
     allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
-    allow_headers=["Content-Type", "X-Request-ID"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+
+
+@app.middleware("http")
+async def enforce_single_user_api_boundary(request: Request, call_next):
+    """保护工作台 API；Telegram webhook 继续使用自己的双重验签边界。"""
+
+    path = request.url.path
+    protected = path.startswith("/api/v1/") and path != "/api/v1/telegram/webhook"
+    if not protected:
+        return await call_next(request)
+
+    current_settings = get_settings()
+    expected = current_settings.api_access_token
+    if not expected:
+        if current_settings.is_development:
+            return await call_next(request)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": {
+                    "code": "API_AUTH_NOT_CONFIGURED",
+                    "message": "Private API access is not configured",
+                }
+            },
+        )
+
+    authorization = request.headers.get("authorization", "")
+    scheme, separator, provided = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer":
+        provided = ""
+    if not provided or not compare_digest(provided, expected):
+        return JSONResponse(
+            status_code=401,
+            headers={"WWW-Authenticate": "Bearer"},
+            content={
+                "detail": {
+                    "code": "API_AUTH_REQUIRED",
+                    "message": "Valid private API access is required",
+                }
+            },
+        )
+    return await call_next(request)
+
+
 app.include_router(router)
