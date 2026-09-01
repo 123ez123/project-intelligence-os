@@ -188,6 +188,20 @@ class SettingsResponse(BaseModel):
     """设置页使用的只读摘要；不包含 Secret 或供应商原始错误。"""
 
     asset_archive: AssetArchiveStatusResponse
+    telegram: "TelegramConnectionStatusResponse"
+
+
+class TelegramConnectionStatusResponse(BaseModel):
+    """无凭据、无消息正文的 Telegram 连接结论。"""
+    status: Literal["CONFIGURED_UNVERIFIED", "POLLING_VERIFIED", "WEBHOOK_UNVERIFIED", "NEEDS_ATTENTION"]
+    message: str
+    next_step: str | None = None
+    transport_mode: Literal["LOCAL_POLLING", "WEBHOOK", "NONE"]
+    polling_cursor_present: bool
+    latest_allowed_update_at: datetime | None = None
+    latest_outbox_success_at: datetime | None = None
+    latest_outbox_failure_at: datetime | None = None
+    webhook_verified: bool
 
 
 class TelegramWebhookResponse(BaseModel):

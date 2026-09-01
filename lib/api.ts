@@ -380,6 +380,17 @@ export type AssetArchiveStatus = {
 
 export type SettingsData = {
   asset_archive: AssetArchiveStatus;
+  telegram: {
+    status: 'CONFIGURED_UNVERIFIED' | 'POLLING_VERIFIED' | 'WEBHOOK_UNVERIFIED' | 'NEEDS_ATTENTION';
+    message: string;
+    next_step: string | null;
+    transport_mode: 'LOCAL_POLLING' | 'WEBHOOK' | 'NONE';
+    polling_cursor_present: boolean;
+    latest_allowed_update_at: string | null;
+    latest_outbox_success_at: string | null;
+    latest_outbox_failure_at: string | null;
+    webhook_verified: boolean;
+  };
 };
 
 function configuredApiBase(): string | null {

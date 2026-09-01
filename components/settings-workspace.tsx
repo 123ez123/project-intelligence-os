@@ -162,6 +162,7 @@ function ConnectedArchive({ archive }: { archive: AssetArchiveStatus }) {
 
 export function SettingsWorkspace({ result }: { result: DataResult<SettingsData> }) {
   const archive = result.data?.asset_archive;
+  const telegram = result.data?.telegram;
 
   return (
     <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -192,7 +193,10 @@ export function SettingsWorkspace({ result }: { result: DataResult<SettingsData>
           </div>
         </section>
       ) : archive ? (
-        <ConnectedArchive archive={archive} />
+        <div className="space-y-4">
+          <ConnectedArchive archive={archive} />
+          {telegram ? <section className="rounded-lg border border-border bg-card"><div className="px-4 py-4"><p className="text-xs font-medium text-primary">TELEGRAM · 只读连接状态</p><h2 className="mt-1 text-sm font-semibold">{telegram.status === 'POLLING_VERIFIED' ? '本地轮询已验证' : telegram.status === 'NEEDS_ATTENTION' ? 'Telegram 需要配置' : 'Telegram 尚待验证'}</h2><p className="mt-1 text-xs text-muted-foreground">{telegram.message}</p>{telegram.next_step ? <p className="mt-2 text-xs text-amber-200">下一步：{telegram.next_step}</p> : null}</div><details className="border-t border-border px-4 py-3"><summary className="cursor-pointer text-xs text-muted-foreground">查看连接细节</summary><p className="mt-2 text-xs text-muted-foreground">传输：{telegram.transport_mode === 'LOCAL_POLLING' ? '本地轮询' : telegram.transport_mode === 'WEBHOOK' ? 'Webhook' : '未选择'} · Webhook 已验证：{telegram.webhook_verified ? '是' : '否'}</p></details></section> : null}
+        </div>
       ) : (
         <section className="rounded-lg border border-border bg-card px-4 py-5" aria-live="polite">
           <div className="flex items-start gap-3">

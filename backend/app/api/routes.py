@@ -74,7 +74,7 @@ from app.api.project_queries import (
 )
 from app.core.config import get_settings
 from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
-from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun
+from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
 from app.db.session import get_session
 from app.jobs.service import JobIdempotencyConflict, create_job
 from app.content.queries import (
@@ -568,7 +568,17 @@ async def get_settings_workspace(
 ) -> SettingsResponse:
     """设置工作台的包裹响应；与 status 端点共享同一真实归档查询。"""
 
-    return SettingsResponse(asset_archive=await get_settings_status(session))
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    cursor = latest_update = latest_sent = latest_failed = None
+    if owner is not None:
+        cursor = await session.scalar(select(TelegramPollingCursor).where(TelegramPollingCursor.owner_id == owner.id))
+        latest_update = await session.scalar(select(TelegramUpdate).where(TelegramUpdate.owner_id == owner.id).order_by(TelegramUpdate.created_at.desc()).limit(1))
+        latest_sent = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.sent_at.is_not(None)).order_by(TelegramOutbox.sent_at.desc()).limit(1))
+        latest_failed = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.last_error.is_not(None)).order_by(TelegramOutbox.created_at.desc()).limit(1))
+    configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
+    state = "POLLING_VERIFIED" if cursor and latest_update and latest_sent else ("CONFIGURED_UNVERIFIED" if configured else "NEEDS_ATTENTION")
+    return SettingsResponse(asset_archive=await get_settings_status(session), telegram={"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False})
 
 
 @router.get("/api/v1/projects", response_model=ProjectListResponse, tags=["workspace"])
