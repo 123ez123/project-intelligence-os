@@ -70,13 +70,20 @@ async def load_content_workspace(
     for project in projects:
         report_id = await session.scalar(
             select(ResearchReport.id)
-            .where(ResearchReport.project_id == project.id)
+            .join(SystemJob, SystemJob.id == ResearchReport.job_id)
+            .where(
+                ResearchReport.project_id == project.id,
+                SystemJob.owner_id == owner_id,
+            )
             .order_by(ResearchReport.created_at.desc())
             .limit(1)
         )
         test_run = await session.scalar(
-            select(TestRun)
-            .where(TestRun.project_id == project.id, TestRun.status == JobStatus.SUCCEEDED)
+            select(TestRun).where(
+                TestRun.project_id == project.id,
+                TestRun.owner_id == owner_id,
+                TestRun.status == JobStatus.SUCCEEDED,
+            )
             .order_by(TestRun.completed_at.desc(), TestRun.created_at.desc())
             .limit(1)
         )
@@ -126,7 +133,7 @@ async def load_content_workspace(
         await session.execute(
             select(ContentDraft, Project.title)
             .join(Project, Project.id == ContentDraft.project_id)
-            .where(ContentDraft.owner_id == owner_id)
+            .where(ContentDraft.owner_id == owner_id, Project.owner_id == owner_id)
             .order_by(ContentDraft.updated_at.desc())
             .limit(100)
         )
@@ -146,7 +153,11 @@ async def load_owned_draft(
         await session.execute(
             select(ContentDraft, Project.title)
             .join(Project, Project.id == ContentDraft.project_id)
-            .where(ContentDraft.id == draft_id, ContentDraft.owner_id == owner_id)
+            .where(
+                ContentDraft.id == draft_id,
+                ContentDraft.owner_id == owner_id,
+                Project.owner_id == owner_id,
+            )
         )
     ).first()
     return ContentDraftItem(draft=row[0], project_title=row[1]) if row else None

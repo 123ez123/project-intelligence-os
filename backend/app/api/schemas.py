@@ -480,8 +480,8 @@ class GeneratedAssetRead(BaseModel):
     provider_task_id: str | None
     prompt: str
     status: GeneratedAssetStatus
-    result_url: str | None
-    # result_url 只是供应商临时结果线索；以下字段只在成功复制到自有存储后出现。
+    # result_url 只供后端归档/轮询使用，绝不能通过公共 API 暴露给浏览器。
+    # 当前没有对象存储读取/签名 URL 合同，因此公共响应不提供图片预览地址。
     storage_path: str | None
     storage_attempt_count: int
     storage_error_code: str | None

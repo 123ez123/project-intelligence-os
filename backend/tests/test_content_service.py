@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import select
 
 from app.content.service import queue_content_draft
+from app.content.queries import load_content_workspace
 from app.content.worker import process_content_jobs
 from app.core.config import Settings
 from app.core.enums import (
@@ -25,6 +27,7 @@ from app.db.models import (
     ResearchEvidence,
     ResearchReport,
     TestRun as DbTestRun,
+    User,
 )
 from app.jobs.service import create_job
 from app.persona.service import initialize_workspace
@@ -179,6 +182,89 @@ async def test_content_pipeline_revises_fabricated_l1_test_wording_only_once(ses
     ]
     assert len(set(provider.client_request_ids)) == 4
     assert all(item and creation.job.id in item for item in provider.client_request_ids)
+
+
+@pytest.mark.asyncio
+async def test_content_queries_do_not_pin_another_owners_report_or_test_run(session, owner):
+    project = await content_fixture(session, owner)
+    owner_run = await session.scalar(
+        select(DbTestRun).where(DbTestRun.project_id == project.id, DbTestRun.owner_id == owner.id)
+    )
+    owner_report = await session.scalar(
+        select(ResearchReport).where(ResearchReport.project_id == project.id)
+    )
+    assert owner_run is not None and owner_report is not None
+
+    other = User(email="content-other@example.com", display_name="Other Owner")
+    session.add(other)
+    await session.commit()
+    await session.refresh(other)
+    other_research_job = (
+        await create_job(
+            session,
+            job_type=JobType.RESEARCH,
+            request_id="content-other-research",
+            dedupe_key="content-other-research",
+            owner_id=other.id,
+        )
+    ).job
+    other_test_job = (
+        await create_job(
+            session,
+            job_type=JobType.TEST,
+            request_id="content-other-test",
+            dedupe_key="content-other-test",
+            owner_id=other.id,
+        )
+    ).job
+    newer = datetime.now(timezone.utc) + timedelta(seconds=1)
+    session.add(
+        ResearchReport(
+            project_id=project.id,
+            job_id=other_research_job.id,
+            prompt_version="research-other",
+            provider="other",
+            model="other",
+            executive_summary="不应进入当前 owner 的内容输入。",
+            test_recommendation="不应进入当前 owner 的内容输入。",
+            report={"analysis": {"owner": "other"}},
+            created_at=newer,
+        )
+    )
+    other_run = DbTestRun(
+        owner_id=other.id,
+        project_id=project.id,
+        job_id=other_test_job.id,
+        test_level=Level.L2,
+        status=JobStatus.SUCCEEDED,
+        confidence=ConfidenceGrade.A,
+        security_decision=SecurityDecision.ELIGIBLE_FOR_L2,
+        policy_version="security-policy-other",
+        conclusion="不应进入当前 owner 的内容输入。",
+        completed_at=newer,
+    )
+    session.add(other_run)
+    await session.commit()
+
+    snapshot = await load_content_workspace(session, owner_id=owner.id)
+    assert snapshot.projects[0].test_run.id == owner_run.id
+
+    settings = Settings(
+        _env_file=None,
+        database_url="sqlite+aiosqlite://",
+        content_request_reserve_cny=1,
+        daily_ai_budget_cny=10,
+    )
+    creation = await queue_content_draft(
+        session,
+        owner_id=owner.id,
+        project_id=project.id,
+        channel=ContentChannel.X,
+        requested_by="TEST",
+        settings=settings,
+    )
+    assert creation.job.payload["test_run_id"] == owner_run.id
+    assert creation.job.payload["research_report_id"] == owner_report.id
 
 
 @pytest.mark.asyncio

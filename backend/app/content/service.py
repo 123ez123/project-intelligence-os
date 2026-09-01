@@ -105,7 +105,16 @@ async def _pinned_inputs(
     )
     if project is None:
         raise ValueError("Project does not exist for this owner")
-    report_query = select(ResearchReport).where(ResearchReport.project_id == project.id)
+    # ResearchReport 没有直接的 owner_id，必须通过创建它的 Job 做 owner 约束。
+    # 只按 project_id 查询会把异常跨 owner 关联的报告带入当前用户的内容输入。
+    report_query = (
+        select(ResearchReport)
+        .join(SystemJob, SystemJob.id == ResearchReport.job_id)
+        .where(
+            ResearchReport.project_id == project.id,
+            SystemJob.owner_id == owner_id,
+        )
+    )
     report = await session.scalar(
         (report_query.where(ResearchReport.id == report_id) if report_id else report_query)
         .order_by(ResearchReport.created_at.desc())
@@ -113,6 +122,7 @@ async def _pinned_inputs(
     )
     test_query = select(TestRun).where(
         TestRun.project_id == project.id,
+        TestRun.owner_id == owner_id,
         TestRun.status == JobStatus.SUCCEEDED,
     )
     test_run = await session.scalar(

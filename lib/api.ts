@@ -309,7 +309,7 @@ export type GeneratedAsset = {
     | 'SUCCEEDED'
     | 'FAILED'
     | 'CANCELLED';
-  result_url: string | null;
+  // 供应商临时 URL 仅留在后端归档链路，不能下发浏览器。
   storage_path: string | null;
   /** 永久副本的尝试次数；临时供应商 URL 不算永久存储。 */
   storage_attempt_count: number;

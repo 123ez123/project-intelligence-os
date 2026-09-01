@@ -3,6 +3,8 @@ import pytest
 
 from app.api import routes
 from app.core.config import Settings
+from app.core.enums import GeneratedAssetStatus
+from app.db.models import GeneratedAsset
 from app.db.session import get_session
 from app.main import app
 
@@ -53,6 +55,14 @@ async def test_image_request_and_approval_are_explicit_and_idempotent(session, o
                 f"/api/v1/assets/{requested.json()['asset']['id']}/approve",
                 json={"approval_request_id": "api-asset-approval-1"},
             )
+            # 模拟供应商成功回传临时签名 URL，确认公共 API 不会把它发给浏览器。
+            asset = await session.get(GeneratedAsset, requested.json()["asset"]["id"])
+            assert asset is not None
+            asset.status = GeneratedAssetStatus.SUCCEEDED
+            asset.result_url = "https://cdn.example/image.png?signature=provider-secret"
+            await session.commit()
+            public_asset = await client.get(f"/api/v1/assets/{asset.id}")
+            detail_after = await client.get(f"/api/v1/content/drafts/{draft.id}")
     finally:
         app.dependency_overrides.clear()
 
@@ -65,6 +75,12 @@ async def test_image_request_and_approval_are_explicit_and_idempotent(session, o
     assert len(detail_before.json()["generated_assets"]) == 1
     assert approved.status_code == 200
     assert approved.json()["status"] == "QUEUED"
+    assert public_asset.status_code == 200
+    assert "result_url" not in public_asset.json()
+    assert "provider-secret" not in public_asset.text
+    assert detail_after.status_code == 200
+    assert "result_url" not in detail_after.text
+    assert "provider-secret" not in detail_after.text
 
 
 @pytest.mark.asyncio

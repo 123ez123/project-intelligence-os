@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 22 已完成：永久归档、证据感知空状态、Settings 可观测性、Dashboard 信任边界与 Jobs owner 隔离均已落地。当前仍没有用户授权的真实对象存储、RunningHub GPU 任务或生产归档验收。
+> Phase 23 已完成：内容证据 owner 隔离与供应商临时图片 URL 脱敏已落地。当前仍没有用户授权的真实对象存储、安全图片读取合同、RunningHub GPU 任务或生产归档验收。
 
 ## 开始前必读
 
@@ -186,7 +186,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 22 已让 Jobs API 绑定配置 owner，并从 Dashboard 摘要移除 Provider 原始结果；Phase 17–21 已完成归档链路、真实空状态与首页信任边界。
+- 当前：Phase 23 已让内容输入绑定 owner，并从 Generated Asset 公共响应移除供应商临时 URL；Phase 17–22 已完成归档链路、真实空状态、首页与 Jobs 信任边界。
 - 下一步：按授权补真实存储回验、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

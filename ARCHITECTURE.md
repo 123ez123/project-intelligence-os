@@ -532,4 +532,12 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 3. Dashboard 最近 Job 只返回首层决策所需的类型和完成时间，不返回原始 Provider result、临时签名 URL或调试 payload。
 4. Phase 22 通过 145 项后端自动测试、前端 Lint 和生产构建；真实外部基础设施仍未因此得到验收。
 
-下一里程碑为 Phase 23：具备授权时进行低风险真实对象存储试航；否则继续积累连续运行证据。
+## 32. Phase 23 Content Privacy Boundary
+
+1. 内容输入中的 Research Report 通过其创建 Job 约束 owner；Test Run 直接约束 owner，不能只依赖 project_id。
+2. Draft 与 Project 的读取同时验证两侧 owner，异常跨 owner 关联不会泄露标题或进入内容输入。
+3. Generated Asset 的供应商临时 `result_url` 仅留在后端轮询与归档链路，公共 API 和浏览器 UI 不接收该字段。
+4. 当前没有对象存储安全读取合同，所以成功图片采用无预览的 fail-closed 状态；不能把内部 `storage_path` 或供应商签名 URL 当公开预览地址。
+5. Phase 23 通过 146 项后端自动测试、前端 Lint 和生产构建。
+
+下一里程碑为 Phase 24：具备授权时进行低风险真实对象存储试航并建立安全读取合同；否则继续积累连续运行证据。

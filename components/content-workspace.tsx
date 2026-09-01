@@ -11,7 +11,6 @@ import {
   Pencil,
   ShieldCheck,
 } from 'lucide-react';
-import Image from 'next/image';
 import { useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -685,9 +684,8 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                           {currentAssets.map((asset) => (
                             <section key={asset.id} className="p-3">
                               <div className="flex items-start gap-3">
-                                {asset.status === 'SUCCEEDED' && asset.result_url ? (
-                                  // Provider 返回的是内容素材，只在成功后显示；数据卡不走此链路。
-                                  <Image src={asset.result_url} alt={`${assetTypeLabels[asset.asset_type]} 候选`} width={64} height={64} unoptimized className="size-16 shrink-0 rounded-md border border-border object-cover" />
+                                {asset.status === 'SUCCEEDED' ? (
+                                  <ImageIcon className="mt-0.5 size-4 shrink-0 text-emerald-300" aria-hidden="true" />
                                 ) : asset.status === 'FAILED' ? (
                                   <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-300" aria-hidden="true" />
                                 ) : asset.status === 'SUBMIT_UNKNOWN' ? (
@@ -705,6 +703,9 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
                                   <p className="mt-1 line-clamp-2 text-xs leading-5 text-muted-foreground">{asset.prompt}</p>
                                   {asset.status === 'FAILED' ? (
                                     <p className="mt-1 text-xs text-red-200/80">{asset.error_message || '生成未完成，该候选没有可用图片。'}</p>
+                                  ) : null}
+                                  {asset.status === 'SUCCEEDED' ? (
+                                    <p className="mt-1 text-xs text-muted-foreground">图片已生成；供应商临时链接不会暴露到浏览器，当前暂无安全预览入口。</p>
                                   ) : null}
                                   {asset.status === 'SUBMIT_UNKNOWN' ? (
                                     <p className="mt-1 text-xs text-amber-200/90">不要重试。Provider 可能已接单，需先人工核对任务与成本。</p>

@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 22 已完成。对象存储合同、Worker、证据感知空状态、Settings 归档可观测性、Dashboard 防回流和 Jobs owner 隔离均已落地；真实 S3/R2 上传、读取回验、账单和连续生产运行仍未验收。
+当前实现里程碑：Phase 23 已完成。内容证据 owner 隔离与供应商临时图片 URL 脱敏已落地；真实 S3/R2 上传、安全读取回验、账单和连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -28,7 +28,7 @@
 | 13 | 生成小红书草稿 | CONTROLLED_VERIFIED | 证据约束、质量门和 Review Inbox 已测；真实 LLM 草稿待授权。 |
 | 14 | 生成 X 草稿 | CONTROLLED_VERIFIED | 同上。 |
 | 15 | 内容知道测试可信度 | CONTROLLED_VERIFIED | 内容输入固定 Test Level/Confidence；L1/C 伪“实测”措辞会被确定性拦截。 |
-| 16 | RunningHub 生成封面/头图 | IMPLEMENTED_PENDING_REAL | Provider、批准、提交未知和成本合同已测；Phase 17/18 已补齐可选永久归档与独立补偿，但缺真实 RunningHub Key/工作流/GPU 和 S3/R2 上传回验。 |
+| 16 | RunningHub 生成封面/头图 | IMPLEMENTED_PENDING_REAL | Provider、批准、提交未知和成本合同已测；供应商临时 URL 不再下发浏览器，安全预览需等待真实对象存储读取合同；仍缺真实 RunningHub Key/工作流/GPU 和 S3/R2 上传回验。 |
 | 17 | 保存 AI 原稿、最终稿、Diff | CONTROLLED_VERIFIED | 不可变 Content Version 和结构化 Diff 自动测试通过；尚无用户真实编辑样本。 |
 | 18 | 记录 Persona Learning Event | CONTROLLED_VERIFIED | 幂等 Learning Event 测试通过；真实行为样本待积累。 |
 | 19 | 形成 Persona Suggestion | CONTROLLED_VERIFIED | 两个不同草稿同信号才生成 Suggestion 的闸门已测。 |
@@ -42,4 +42,4 @@
 
 ## 当前结论
 
-实现层面的主闭环已经建立，Phase 12 补上了此前最关键的“无人值守入口”和三来源统一采集，Phase 17/18 补上了图片永久归档的合同与 Worker 后处理，Phase 22 收紧了 Jobs owner 与 Dashboard 数据边界。当前后端自动测试为 145 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：至少 #10 需要真实 Docker，#1 需要连续运行证据，真实 Telegram、LLM、RunningHub 和 S3/R2 对象存储也分别依赖用户授权配置。下一步应先做低风险真实对象存储试航；没有凭据时继续运行可观测性，不宣称真实上传。
+实现层面的主闭环已经建立，Phase 12 补上了此前最关键的“无人值守入口”和三来源统一采集，Phase 17/18 补上了图片永久归档的合同与 Worker 后处理，Phase 22/23 收紧了 Jobs、Dashboard、Content 与素材 URL 的数据边界。当前后端自动测试为 146 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：至少 #10 需要真实 Docker，#1 需要连续运行证据，真实 Telegram、LLM、RunningHub 和 S3/R2 对象存储也分别依赖用户授权配置。下一步应先做低风险真实对象存储试航和安全读取合同；没有凭据时继续运行可观测性，不宣称真实上传。
