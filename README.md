@@ -57,6 +57,7 @@
 
 ```bash
 cp .env.example .env
+cp .dev.vars.example .dev.vars
 npm install
 uv sync --project backend --extra dev
 docker compose up -d postgres
@@ -150,6 +151,7 @@ uv run --project backend uvicorn app.main:app --reload --app-dir backend
 - Web：以终端中 `Local` URL 为准。
 - API：`http://localhost:8000`
 - API 文档：`http://localhost:8000/docs` （仅开发环境）。
+- Vinext 本地服务端使用 `.dev.vars` 连接 API；只设置 shell 中的 `API_BASE_URL` 不会成为 Cloudflare Worker binding。若页面显示“真实数据暂未连接”，先确认 `.dev.vars` 已从示例复制并重启前端。
 
 ## 测试与检查
 

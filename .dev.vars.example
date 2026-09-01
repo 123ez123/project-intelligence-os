@@ -1,0 +1,3 @@
+# Vinext / Cloudflare 本地 RSC 从 Worker binding 读取服务端环境变量。
+# 只放本机地址；生产环境请在 Sites 中配置，真实 Token 不得提交 Git。
+API_BASE_URL=http://127.0.0.1:8000

@@ -29,6 +29,8 @@ yarn-error.log*
 # local environment
 .env*
 !.env.example
+.dev.vars*
+!.dev.vars.example
 
 # python
 backend/.venv/
