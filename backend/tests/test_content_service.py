@@ -170,6 +170,8 @@ async def test_content_pipeline_revises_fabricated_l1_test_wording_only_once(ses
     draft = await session.scalar(select(ContentDraft).where(ContentDraft.job_id == creation.job.id))
 
     assert repeated.created is False
+    assert len(creation.job.request_id) <= 200
+    assert len(creation.job.dedupe_key) <= 200
     assert summary.succeeded == 1
     assert draft is not None and draft.revision_count == 1
     assert draft.quality_status == ContentQualityStatus.PASSED
