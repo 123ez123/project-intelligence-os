@@ -287,6 +287,9 @@ def docker_create_command(
         "--log-driver", "local",
         "--log-opt", f"max-size={max(1, (plan.max_log_characters + 1023) // 1024)}k",
         "--log-opt", "max-file=1",
+        # Docker local driver 默认开启压缩；单文件保留时两者不兼容，
+        # 必须显式关闭，否则容器会在任何项目代码执行前就启动失败。
+        "--log-opt", "compress=false",
         "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,uid=65532,gid=65532",
         "--workdir", "/workspace",
         "--init",

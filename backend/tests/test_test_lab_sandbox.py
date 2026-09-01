@@ -136,6 +136,7 @@ def test_docker_command_has_minimum_privilege_and_no_host_mounts():
     assert "--log-driver local" in rendered
     assert "--log-opt max-size=79k" in rendered
     assert "--log-opt max-file=1" in rendered
+    assert "--log-opt compress=false" in rendered
     assert "--privileged" not in command
     assert "--volume" not in command and "--mount" not in command
     assert "/var/run/docker.sock" not in rendered

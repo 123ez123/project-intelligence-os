@@ -10,9 +10,9 @@
 - 只选择一个公开、小型、无依赖清单的 Python 项目 `anacamilly/UnittestPython`。L1 真实固定 commit 为 `7fe1ab9ee70a8588fe6cdc48d09f2ca71036f31d`，结论 `ELIGIBLE_FOR_L2`、安全分 100、`manifest_paths=[]`、`declared_count=0`，并发现 `tests/`。L1 没有执行代码。
 - L2 队列使用项目既有 Security → Cost → Sandbox 顺序：成本为 ¥0，启用的 sandbox 配置为固定镜像、`0.5` CPU、`128 MiB` 内存、`32` PID、`30` 秒和 `8 KiB` 保留日志；运行命令仍由系统固定为 `python -m unittest discover -s tests -v`。
 
-## 未能完成真实容器执行的原因
+## 首次阻塞与后续真实容器执行
 
-两条明确记录的 L2 Job 都在 GitHub 固定 commit 的逐 blob 物化阶段失败，尚未创建容器：
+首次两条明确记录的 L2 Job 都在 GitHub 固定 commit 的逐 blob 物化阶段失败，尚未创建容器：
 
 1. 初始 L2 Job：`bebda11c-e5d2-458c-8534-6675cb59c436`。
 2. 在只读确认额度后进行的一次人工验收重试：`09f7aa52-cff4-4a7f-842c-9c03058a5233`。
@@ -38,4 +38,10 @@
 
 没有执行 L3、恶意代码、敏感测试、Docker privileged、Docker Socket、宿主网络、宿主敏感目录挂载、外部依赖安装、未知安装脚本、DeepSeek/RunningHub 付费调用或自动发布。
 
-结论：Docker 运行时和固定镜像准备已完成，真实公开项目 L1 也已通过；但真实 L2 容器执行被 GitHub 公开 API 限流阻断，Phase 29 不能宣布完成。额度恢复后只能从这个已选项目和固定 commit 继续，不应改选项目或绕过受控物化流程。
+用户随后配置 GitHub 只读 Token。系统只确认 Token 存在，不读取或输出其值。受控物化随即通过；第一次真实容器启动暴露 Docker `local` 日志驱动的配置兼容问题：`max-file=1` 必须显式设置 `compress=false`。修复后用相同固定镜像、最小权限参数和系统 Python 命令做诊断启动成功，并立即清理。
+
+第三条人工验收重试 Job `3ac69bb1-a077-42e6-a7a9-306f102b950c` 随后完成真实 L2。它物化了同一固定 commit 的 30 个文件（52,965 字节），在无网络、只读、非 root、0.5 CPU、128 MiB、32 PID、30 秒限制的容器内运行系统固定命令。容器耗时 1.271 秒并被确认清理；PostgreSQL 保存 3 条 L2 Evidence（stdout、stderr、资源采样）。
+
+该项目的官方测试退出码为 1，`official_test_result=FAILED`。这是真实测试结果，不是沙箱失败；系统 Job 只表示执行流程完成，Test Run 和 Dashboard/Test Lab 必须继续显示官方测试失败。没有 Research Claim，因此写入 0 条 Claim Verification，更没有把失败写成通过。
+
+结论：Phase 29 已完成“真实 Docker L2 受控执行、证据落 PostgreSQL、失败结果不伪装通过”的最小验收。首次 GitHub 限流与日志驱动配置失败记录仍保留，说明失败路径不会绕过安全边界。超时、内存、进程和超输出的 Docker 参数及拒绝路径已由受控测试验证；本轮为遵守“只选择一个真实项目”限制，没有额外运行刻意耗尽资源的项目代码，因此这些资源极限的真实触发仍需后续专门授权验收。
