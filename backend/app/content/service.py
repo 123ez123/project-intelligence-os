@@ -53,7 +53,7 @@ from app.content.learning import initialize_draft_versions
 
 
 TEST_EXPERIENCE_PATTERN = re.compile(
-    r"(我.{0,6}(?:实测|亲测|测试|试过|跑过|运行过|安装过|体验过|上手)|"
+    r"(我(?!们).{0,6}(?:实测|亲测|测试|试过|跑过|运行过|安装过|体验过|上手)|"
     r"实际(?:运行|测试|体验)|亲自(?:测试|运行|体验)|上手跑|跑了一遍|"
     r"\bI\s+(?:tested|tried|ran|installed|used)\b|\bhands[- ]on\b)",
     re.IGNORECASE,
