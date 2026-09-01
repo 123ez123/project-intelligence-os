@@ -160,11 +160,14 @@ async def queue_content_draft(
         f"persona-v{pinned.profile.version}:examples-{example_revision}:"
         f"{GENERATION_PROMPT_VERSION}:{QUALITY_PROMPT_VERSION}:{REVISION_PROMPT_VERSION}"
     )
+    # PostgreSQL 的 request_id / dedupe_key 上限为 200 字符；UUID 拼接会超过它。
+    # 用固定摘要保留同一输入必定复用 Job 的幂等语义，完整可读身份仍在 payload 快照中。
+    identity_digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
     creation = await create_job(
         session,
         job_type=JobType.CONTENT,
-        request_id=f"content:{identity}",
-        dedupe_key=f"content-draft:{identity}",
+        request_id=f"content:{identity_digest}",
+        dedupe_key=f"content-draft:{identity_digest}",
         owner_id=owner_id,
         payload={
             "kind": "CONTENT_DRAFT",
