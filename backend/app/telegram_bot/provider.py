@@ -1,4 +1,5 @@
 import asyncio
+import re
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
@@ -7,6 +8,22 @@ import httpx
 
 class TelegramProviderError(RuntimeError):
     """Telegram Provider 的安全错误，不包含 Bot Token 和完整响应。"""
+
+    def __init__(self, message: str, *, error_code: int | None = None, description: str | None = None) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+        self.description = description
+
+
+def _safe_description(body: dict[str, Any]) -> str | None:
+    value = body.get("description")
+    if not isinstance(value, str):
+        return None
+    # URL、疑似 token 和路径一律抹去；只留有限、可诊断的供应商说明。
+    value = re.sub(r"https?://\S+", "[url]", value)
+    value = re.sub(r"/[^\s]+", "[path]", value)
+    value = re.sub(r"\b\d{6,}:[\w-]+\b", "[token]", value)
+    return value[:240]
 
 
 class TelegramRateLimitError(TelegramProviderError):
@@ -123,7 +140,9 @@ class TelegramBotClient:
                 continue
             if response.is_error or not isinstance(body, dict) or body.get("ok") is not True:
                 raise TelegramProviderError(
-                    f"Telegram request failed with status {response.status_code}"
+                    f"Telegram request failed with status {response.status_code}",
+                    error_code=body.get("error_code") if isinstance(body.get("error_code"), int) else response.status_code,
+                    description=_safe_description(body),
                 )
             return body
 
