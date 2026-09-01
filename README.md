@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 26 小额真实试航已完成：DeepSeek 初筛、研究、写作各一次成功，RunningHub 海外版生成一张图片并完成本地归档、实际像素检查和 owner 隔离安全预览。完整证据见 [`docs/PHASE_26_REAL_PILOT.md`](./docs/PHASE_26_REAL_PILOT.md)。
+> Phase 28 已完成本机 PostgreSQL 16.15 真实迁移验收：正向升级、存量草稿回填、独立降级/重升级、Schema 对齐、约束/索引和 owner 隔离均已回验。完整证据见 [`docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`](./docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md)。
 
 ## 开始前必读
 
@@ -163,7 +163,7 @@ npm run lint
 uv run --project backend pytest backend/tests
 ```
 
-Phase 10/11 历史验收：闭环回归与基础设施预检已完成；真实 PostgreSQL 实例、RunningHub GPU、对象存储和 Docker L2 仍未执行。
+Phase 10/11 历史验收：闭环回归与基础设施预检已完成；当时未执行的真实 PostgreSQL 迁移已由 Phase 28 在独立本机测试库补齐，Docker L2 和真实 S3/R2 仍未执行。
 
 Phase 12：HN/Reddit Adapter、统一 Candidate、跨来源去重和持久化 Scheduler 已实现。一次运行使用 `cd backend && uv run python -m app.cli scheduler-tick`，常驻使用 `scheduler-serve`。当前自动测试 111 项通过；真实连续运行结论需 Phase 13 取证。
 
@@ -188,7 +188,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 26 已完成一次 DeepSeek 三任务与 RunningHub 单图真实小额试航，本地归档、安全预览和实际 `2048 × 1152` 像素已回验。
-- 下一步：补真实 PostgreSQL、Docker L2、Reddit、Telegram 和 3–7 天连续运行证据；继续保留人工 Ready / Publish 边界。
-- Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前 RunningHub 与本地对象存储已配置，仍因目标 PostgreSQL role/database 不可用且没有 Docker 而整体 `NOT_READY`。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
+- 当前：Phase 27 已完成真实端到端单次闭环；Phase 28 已在两个独立 PostgreSQL 测试库完成迁移、降级保护和 owner 隔离验收。
+- 下一步：补 Docker L2、Reddit、Telegram 和 3–7 天连续运行证据；生产/Supabase PostgreSQL 另行验证密码/TLS、备份恢复和最小权限。
+- Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness` 的历史记录保留当时环境事实；后续 PostgreSQL 迁移结果以 [`docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`](./docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md) 为准。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

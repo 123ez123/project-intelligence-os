@@ -9,17 +9,17 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 27 真实端到端试运行已完成。GitHub/HN 采集、实际跨源去重、DeepSeek 初筛/研究/小红书内容质量门、L1、RunningHub 单图、本地归档与 Dashboard/Review Inbox 已在同一试航库贯通；连续生产运行仍未验收。
+当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成。Phase 27 的 GitHub/HN → DeepSeek → L1 → Content → RunningHub → Review Inbox 闭环仍保留；Phase 28 又在本机 PostgreSQL 16.15 独立测试库补齐了正向迁移、存量回填、完整降级/重升级、约束/索引、Job 幂等和 owner 隔离证据。生产/Supabase 部署与连续运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
 | 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | 持久化 Scheduler、重启补跑、单实例心跳和常驻入口已实现并完成短运行；仍需生产环境 3–7 天记录。 |
 | 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
-| 3 | 同一项目正确去重 | REAL_VERIFIED | `glukicov/slideops` 真实从 HN 和 GitHub 进入同一 Project，保存两个 Source，`deduplicated_count=1`。 |
+| 3 | 同一项目正确去重 | REAL_VERIFIED | `glukicov/slideops` 真实从 HN 和 GitHub 进入同一 Project；Phase 28 又在 PostgreSQL 上验证同 owner 跨源合并为 1 Project / 2 Source，不同 owner 可保留各自 Project。 |
 | 4 | 程序规则先过滤 | REAL_VERIFIED | HN 真实 40 条中程序规则先过滤 34 条；GitHub 小范围真实查询 5 条过滤 3 条，后续 AI 只处理所选项目。 |
 | 5 | AI Initial Screening 工作 | REAL_VERIFIED | `deepseek-v4-flash` 真实闭环初筛返回严格 Schema；2,067 输入 / 129 输出 Token，决策 `WATCH`。 |
 | 6 | 高分项目生成 Research Report | REAL_VERIFIED | 按本次“证据最完整+相关度最高”规则唯一选中 SlideOps；DeepSeek 真实研究 6,586/1,830 Token，保存 11 条分层证据。 |
-| 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 和真实数据库读写链路已验收。 |
+| 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 已在真实 PostgreSQL 上把 owner A 项目更新为 `SAVED`，随后 Detail/Dashboard 读回成功；owner B 项目对 owner A 返回 404。 |
 | 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
 | 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | BLOCKED_EXTERNAL | 当前主机无 Docker/Podman；不得称为实测。 |
@@ -29,17 +29,17 @@
 | 14 | 生成 X 草稿 | REAL_VERIFIED | DeepSeek 真实 X 写作结构化请求通过 Schema；644 输入 / 230 输出 Token。完整 Review 流水线仍有受控测试。 |
 | 15 | 内容知道测试可信度 | REAL_VERIFIED | 真实草稿绑定 `L1 / C`，明确写明“静态核验（未执行测试）/并非个人实测”，质量门最终通过。 |
 | 16 | RunningHub 生成封面/头图 | REAL_VERIFIED | 唯一一次真实低价版 2K、16:9 提交成功；实际 PNG `2048 × 1152`，费用 ¥0.0150，并完成本地归档和安全预览。 |
-| 17 | 保存 AI 原稿、最终稿、Diff | CONTROLLED_VERIFIED | 不可变 Content Version 和结构化 Diff 自动测试通过；尚无用户真实编辑样本。 |
+| 17 | 保存 AI 原稿、最终稿、Diff | CONTROLLED_VERIFIED | 不可变 Content Version 和结构化 Diff 自动测试通过；Phase 28 已在 PostgreSQL 真实回填旧 `READY` 草稿的 `AI_ORIGINAL v1 + AI_REVISED v2`，但尚无用户真实编辑样本。 |
 | 18 | 记录 Persona Learning Event | CONTROLLED_VERIFIED | 幂等 Learning Event 测试通过；真实行为样本待积累。 |
 | 19 | 形成 Persona Suggestion | CONTROLLED_VERIFIED | 两个不同草稿同信号才生成 Suggestion 的闸门已测。 |
 | 20 | 未批准不改长期 Persona | CONTROLLED_VERIFIED | 接受前后版本边界已测。 |
 | 21 | GPU / 昂贵任务需批准 | REAL_VERIFIED | 本次图片先持久化为 `WAITING_APPROVAL`，使用用户明确计费授权转 `QUEUED` 后才提交一次。 |
 | 22 | 高风险代码不因高分直接执行 | CONTROLLED_VERIFIED | Security Policy 高于评分，L2 三道闸门测试通过。 |
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
-| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Jobs API 读取同时绑定配置 owner。 |
-| 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测；跨 owner 幂等冲突不会返回既有任务。 |
+| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Phase 28 证明 Job 可在 PostgreSQL 创建/完成/读回，但仍需 3–7 天生产进程记录。 |
+| 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | Phase 28 在 PostgreSQL 上确认 request/dedupe 唯一约束和重复 Job 复用原记录；图片未知提交、原子领取和跨 owner 冲突边界继续由受控测试覆盖。 |
 | 26 | 核心页面遵守 DESIGN.md | REAL_VERIFIED | 真实试航库下，Dashboard 首位显示 SlideOps、相关度 75、待审核 1 和成本 ¥0.17；Content Drawer 显示 `L1/C`、质量通过、不会自动发布和本地安全图片预览。 |
 
 ## 当前结论
 
-真实单次业务闭环已在 Phase 27 贯通，且没有把 L1 冒充 L2、没有自动发布或重复生图。单次样本不等于生产稳定性；V0.1 仍不能宣布最终完成，真实 Docker L2、PostgreSQL、Telegram、Reddit 与 3–7 天连续运行仍依赖授权或基础设施。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。
+真实单次业务闭环已在 Phase 27 贯通，Phase 28 又补齐本机真实 PostgreSQL 迁移、降级保护、Schema 和 owner 隔离证据。这不等于生产/Supabase 部署或连续稳定性；V0.1 仍不能宣布最终完成，真实 Docker L2、Telegram、Reddit 与 3–7 天连续运行仍依赖授权或基础设施。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md` 和 `docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`。

@@ -12,6 +12,14 @@ from app.scheduler.service import ensure_discovery_schedules, enqueue_due_schedu
 NOW = datetime(2026, 9, 1, 8, tzinfo=timezone.utc)
 
 
+def test_scheduler_interval_constraint_stays_in_model_metadata():
+    """防止 ORM 模型与已落地的 PostgreSQL 迁移再次漂移。"""
+
+    constraint_names = {constraint.name for constraint in ScheduledTask.__table__.constraints}
+
+    assert "ck_scheduled_tasks_interval" in constraint_names
+
+
 def settings() -> Settings:
     return Settings(
         _env_file=None,

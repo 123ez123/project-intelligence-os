@@ -9,6 +9,7 @@
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
 - Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。当前没有真实 GPU 任务或 S3/R2 上传，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
+- Phase 28 已在本机 PostgreSQL 16.15 的两个独立测试库完成 base/head 升级、存量草稿回填、完整降级/重升级、Schema 对齐、约束/索引和应用层 owner 隔离验收；它不等于生产/Supabase 或 3–7 天运行验收。
 
 ## 2. Proposed Architecture
 
@@ -290,6 +291,14 @@ RunningHub 工作流提交使用官方 `/task/openapi/create`，状态/结果优
 
 Phase 18 不新增图片主状态。`image-process-assets` 在对象存储配置完整时可执行成功图片归档；`archive-assets` 是不提交/轮询生图任务的独立补偿入口。
 
+### Phase 28 真实 PostgreSQL 验收状态
+
+- 13 个 Alembic revision 在 PostgreSQL 16.15 从 base 升级到 `20260901_0013`，得到 31 张表、119 条约束和 96 个索引。
+- 旧 `READY` 草稿的 `0008 → 0009` 在 PostgreSQL 上正确回填 `AI_ORIGINAL + AI_REVISED` 及版本游标。
+- 降级只在专用降级库中执行，head → base → head 成功；正向验收库的合成证据未被破坏。
+- `ScheduledTask` ORM metadata 曾遗漏迁移中已存在的 `ck_scheduled_tasks_interval`；已保留安全约束并补齐模型与回归测试，`alembic check` 无漂移。
+- 当前 owner 隔离由应用查询/API 强制，真实 PostgreSQL 闭环已验证跨 owner Project/Job 返回 404；尚未引入 PostgreSQL RLS。
+
 ## 6. API 起点
 
 - `GET /health`：进程健康，不隐藏错误。
@@ -342,6 +351,8 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 | 17 | ObjectStorage Provider | 图片结果复制、内容哈希、永久路径与失败边界 |
 | 18 | 图片归档 Worker | 可选自动归档、独立补偿命令、生图/归档状态隔离 |
 | 19 | 真实试航 / 可观测性 | 有凭据时低风险 S3/R2 上传回验；无凭据时继续记录运行指标 |
+| 27 | 真实端到端试航 | GitHub/HN → DeepSeek → L1 → Content → RunningHub → Review Inbox |
+| 28 | 真实 PostgreSQL 迁移验收 | 双测试库、存量回填、降级保护、Schema/owner 边界 |
 
 ## 8. Main Risks
 
@@ -430,7 +441,7 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 4. 质量检查和 Ready 都绑定版本；用户改动 Ready 版本后回到 Draft，并在再次 Ready 前检查实测措辞边界。
 5. `PUBLISHED` 不可直接编辑；当前没有发布 API 或自动发布。RunningHub ImageProvider 和生图资产属于 Phase 9。
 6. 当前只有受控测试编辑，没有用户真实修改证据；不宣称系统已经学会用户的真实风格。
-7. 已通过 87 项后端测试、前端 Lint / 生产构建、SQLite fresh 升降级和 `0008 -> 0009` 存量 Ready 草稿回填；PostgreSQL 只完成 646 行离线 DDL 编译，尚无真实实例执行结果。
+7. Phase 8 当时只完成 SQLite 回填和 PostgreSQL 离线 DDL；Phase 28 已在真实 PostgreSQL 16.15 补齐带存量 `READY` 草稿的 `0008 -> 0009` 回填证据。
 
 ## 18. Phase 9 Implemented Boundary
 
@@ -439,7 +450,7 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 3. 本地数据库通过 request/approval 唯一键和原子状态更新阻止重复提交；未知结果进入 `SUBMIT_UNKNOWN`，不会自动重试。
 4. `generated_assets` 固定关联具体内容版本；每个版本最多 2 次尝试，取消也计入上限。
 5. 结果 URL、完整 `results/usage` 元数据和保守成本会保存；未接对象存储时 `storage_path` 为空。
-6. Phase 9 当时只完成受控实现；Phase 26 已补一张真实 RunningHub 与本地存储样本，真实 PostgreSQL 和连续运行仍未验收。
+6. Phase 9 当时只完成受控实现；Phase 26 已补一张真实 RunningHub 与本地存储样本，Phase 28 已补本机真实 PostgreSQL 测试库迁移证据；连续生产运行仍未验收。
 
 ## 19. Phase 10 Implemented Boundary
 
@@ -447,13 +458,13 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 2. 内容版本更新会阻止旧版本图片申请和付费提交；旧状态不会通过重试绕过版本闸门。
 3. `SUBMIT_UNKNOWN`、`SUBMITTING` 重启残留和取消/完成竞态均保持人工核对或条件更新，不自动重复付费。
 4. UI 继续遵守 **Complex system, simple surface**：主列表保留判断所需字段，详细研究、证据和图片候选按需进入 Drawer / 折叠区域。
-5. 已通过 103 项 Phase 10 后端测试、前端 Lint / 生产构建、迁移和静态检查；真实外部 Provider、PostgreSQL、Docker L2、对象存储和长时间 Scheduler 仍未验收。
+5. Phase 10 当时通过 103 项后端测试和静态/离线迁移检查；Phase 26/27 已补真实外部 Provider 单次试航，Phase 28 已补本机 PostgreSQL 测试库验收。Docker L2、真实 S3/R2 和长时间 Scheduler 仍未验收。
 
 ## 20. Phase 11 Readiness Boundary
 
 1. `phase11-readiness` 只读检查本机 `psql`、Docker、RunningHub 配置和对象存储配置，不打印 Secret，也不发起真实外部请求。
 2. 2026-08-31 实测发现 `psql` 客户端和本机 PostgreSQL 监听，但默认项目 role/database 不存在；同时没有 Docker/Podman、RunningHub 配置或对象存储。报告为 `NOT_READY`，真实验收保持未执行。Phase 11 预检新增 2 项测试，后端总数为 105 项。
-3. `psql` 客户端存在不代表 PostgreSQL 实例可连接；真实迁移、GPU、L2 和对象存储验收必须在授权和地址/凭据明确后单独执行。
+3. `psql` 客户端存在不代表 PostgreSQL 实例可连接；Phase 28 已经授权补齐本机独立测试库的真实迁移验收，但 GPU、L2、对象存储和生产 PostgreSQL 仍需各自单独验收。
 
 ## 21. Phase 12 Discovery Automation Boundary
 
@@ -556,7 +567,7 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 4. 图片内容只通过 owner 隔离 API 返回，响应为私有且禁止 MIME 嗅探；供应商临时 URL 继续留在后端归档链路。
 5. Phase 26 已用一张真实 RunningHub PNG 验证下载、SHA-256、本地原子存储与 owner 隔离预览；本地磁盘仍不是异地备份。
 
-Phase 26 真实小额试航已完成；下一重点是真实 PostgreSQL、Docker L2 与 3–7 天连续运行证据。
+Phase 28 已补齐本机真实 PostgreSQL 迁移证据；下一重点是 Docker L2 与 3–7 天连续运行证据。
 
 ## 35. Phase 26 RunningHub Default Model Preflight
 
@@ -566,3 +577,11 @@ Phase 26 真实小额试航已完成；下一重点是真实 PostgreSQL、Docker
 4. `workflow` 模式仍受支持，并继续要求工作流 ID、Prompt 节点 ID 和字段映射；两种模式共享提交未知、人工批准、轮询、成本与归档边界。
 5. 官方明确提示低价渠道不保证实际 2K，多数结果可能仍是 1K；系统只能宣称“请求 2K”，真实输出尺寸必须在拿到样本后检查。
 6. Phase 26 唯一提交一张真实 GPT-Image-2.0 低价渠道图片：RunningHub 返回费用 ¥0.0150，实际 PNG 为 `2048 × 1152`，并完成本地归档和安全预览。该样本不构成长期 2K 或稳定性保证。
+
+## 36. Phase 28 Real PostgreSQL Migration Boundary
+
+1. 真实迁移只使用用户授权的 `project_intelligence_migration_test` 和 `project_intelligence_downgrade_test`；无关 `pupubox` 库始终不在操作范围。
+2. 正向库保留已确认合成数据；完整降级只发生在专用降级库，然后重新升级到 head。
+3. SQLite 试航库没有导入 PostgreSQL；本阶段证明 Schema/业务合同，不是 SQLite 生产数据迁移。
+4. owner 隔离验收使用两个合成 owner 的真实 API 查询；跨 owner Project/Job 均为 404。当前仍是应用层隔离，没有 PostgreSQL RLS。
+5. 本地 `trust` 认证和 localhost 监听是已查证的现状，不应直接复制到生产；生产仍要单独验证密码/TLS、最小权限、备份恢复和连续运行。

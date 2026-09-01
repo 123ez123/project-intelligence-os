@@ -224,6 +224,9 @@ class ScheduledTask(IdMixin, TimestampMixin, Base):
     __tablename__ = "scheduled_tasks"
     __table_args__ = (
         UniqueConstraint("owner_id", "task_key", name="uq_scheduled_tasks_owner_key"),
+        # 这条约束已由 0011 迁移写入 PostgreSQL；模型也必须同步声明，
+        # 否则 Alembic 会误以为线上数据库多了一条需要删除的约束。
+        CheckConstraint("interval_seconds >= 300", name="ck_scheduled_tasks_interval"),
         Index("idx_scheduled_tasks_due", "enabled", "next_run_at"),
     )
 

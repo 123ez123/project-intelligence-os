@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 27（真实 GitHub/HN 采集、跨源去重、DeepSeek 初筛/研究/内容质量门、L1、RunningHub 单图、本地安全预览和人工审核箱已在同一试航库贯通）**
+**当前实现里程碑：Phase 28（真实本机 PostgreSQL 16.15 独立测试库已完成正向迁移、存量回填、完整降级/重升级、Schema 对齐、约束/索引、owner 隔离和最小业务闭环验收）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环，选中 `glukicov/slideops`，生成带证据的小红书待审草稿和一张本地归档配图；当前仍没有用户真实编辑、真实 Docker L2、真实业务 PostgreSQL 或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环；Phase 28 又在两个独立 PostgreSQL 测试库验证了 13 个 Alembic revision、31 张表、约束/索引、存量草稿回填、完整降级和应用层 owner 隔离。当前仍没有用户真实编辑、真实 Docker L2、生产/Supabase PostgreSQL 部署或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -96,6 +96,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 27 真实采集 HN `showstories` 40 条和 GitHub 定向结果 5 条，`glukicov/slideops` 实际跨源去重为一个 Project/两个 Source。DeepSeek 六次共 31,481 输入 / 6,374 输出 Token，可确认估算 ¥0.1518；RunningHub 一次实际费用 ¥0.0150，本次可确认合计 ¥0.1668。
 - Phase 27 的 SlideOps L1 固定 commit 为 `a6951fb51fa2a86fdd60ff8dde38a44ef204ee1b`，结论固定 `L1 / C / L1_STATIC_ONLY`，官方测试 `NOT_RUN`；草稿为 `DRAFT / PASSED`，发布 Job 为 0，Dashboard 和 Review Inbox 真实网页已回验。
 - Phase 27 收尾时后端 165 项自动测试、前端 Lint 和生产构建通过；真实试航库、`.env`/`.dev.vars` 和图片文件均保持 Git 忽略。
+- Phase 28 在用户授权后创建受限本机测试 role `project_intelligence_test`、正向库 `project_intelligence_migration_test` 和独立降级库 `project_intelligence_downgrade_test`；没有触碰无关 `pupubox` 数据库。
+- Phase 28 完成 PostgreSQL 16.15 的 base → head、带旧 `READY` 草稿的 `0008 → 0009` 回填、head → base → head；验证 31 张表、119 条约束、96 个索引，无效索引和未验证约束均为 0。
+- 真实 PostgreSQL `alembic check` 暴露 `ScheduledTask` ORM 遗漏 `ck_scheduled_tasks_interval` 的 Schema 漂移；已保留数据库安全约束并补齐模型/回归测试。最小业务闭环验证两个 owner 的 Project/Job 互不可见，后端全量 `166 passed`，前端 Lint/生产构建通过。
 
 # 6. Completed
 
@@ -121,8 +124,8 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 6 后端自动测试已增至 77 项；初始化幂等、空学习层、多证据建议、接受前后版本边界和 Example API 已验证。
 - Phase 7 后端自动测试已增至 82 项；真实空状态、必需输入拒绝、幂等入队、原子领取、不可引用 Claim 边界、L1/C 伪“实测”表述拦截、最多一次返修和干净草稿不循环改写已通过受控 Fake Provider 验证。
 - Phase 8 后端自动测试已增至 87 项；不可变 AI / 用户版本、幂等编辑、过期写入拦截、事实边界、多草稿 Suggestion 闸门和接受前不改长期规则已通过受控测试。
-- Phase 8 前端 Lint / 生产构建、SQLite fresh 升降级、带现有 Ready 草稿的 `0008 -> 0009` 回填和 PostgreSQL 方言 646 行离线 DDL 编译已通过；尚未在真实 PostgreSQL 实例执行。
-- Phase 9 后端自动测试、前端 Lint / 生产构建、SQLite fresh 升降级和 PostgreSQL 离线 DDL 已通过；真实 PostgreSQL、RunningHub GPU 和对象存储仍未执行。
+- Phase 8 当时已通过前端 Lint/构建、SQLite 升降级、`0008 -> 0009` 回填和 PostgreSQL 离线 DDL；Phase 28 已在真实 PostgreSQL 16.15 补齐带存量 `READY` 草稿的回填证据。
+- Phase 9 当时已通过自动测试、SQLite 升降级和 PostgreSQL 离线 DDL；Phase 26 已补 RunningHub/本地存储真实样本，Phase 28 已补真实 PostgreSQL 测试库迁移；真实 S3/R2 仍未执行。
 - Phase 10 后端自动测试已增至 103 项；Discovery → Research → Test → Save → Content → Review 的身份、内容版本、图片资产、提交未知、人工核对、取消竞态和 Worker 重启边界已通过受控回归；没有新增自动发布能力。
 - Phase 11 已增加只读 `phase11-readiness` 预检和两项测试；2026-08-31 本机发现 `psql` 客户端和 PostgreSQL 监听，但默认项目 role/database 不存在，且无 Docker/Podman、RunningHub 配置或对象存储，因此没有发起真实调用。
 - Phase 12 后端自动测试增至 111 项；26 项验收已逐条建立证据矩阵，不把模拟 Provider 测试冒充真实外部验收。
@@ -140,7 +143,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - V0.1 不做公开登录，但 Phase 14 已增加生产环境单用户 Bearer 边界；缺少 `API_ACCESS_TOKEN` 时受保护 API 安全失败。Sites 读写经服务端 Token/同源代理，Token 不下发浏览器。
 - 用户尚未提供 Telegram Token/chat id/公网 webhook，所以未向真实 Telegram 发送消息或修改 Bot 配置。
 - Telegram `sendMessage` 无业务幂等键；进程在远端成功但本地标记 `SENT` 前崩溃的极端情况仍可能重复发送。
-- 当前开发主机没有 Docker/Podman/Colima；Phase 5 迁移已在 SQLite 实际升级/回退，并通过 PostgreSQL 方言离线 DDL 编译，但没有真实 Docker L2 或真实 PostgreSQL 迁移结果。
+- 当前开发主机没有 Docker/Podman/Colima，因此没有真实 Docker L2。Phase 28 已补齐本机真实 PostgreSQL 16.15 独立测试库迁移结果，但不等于生产/Supabase 部署、备份恢复、TLS 或连续运行验收。
 - L1 静态规则可能误报或漏报，不是安全审计；安全分只是版本化启发式，不能证明仓库安全。
 - 当前 L2 只允许无外部依赖的 Python/Node 小项目；没有域名级 egress allowlist 时不自动安装依赖。
 - V0.1 验收项“至少一个安全小型开源项目完成 L2”尚未满足；不得宣称已实测。
@@ -157,10 +160,10 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 8. Next Milestone
 
-**Phase 27 已完成；下一重点是真实基础设施与连续运行证据**
+**Phase 28 已完成；下一重点是 Docker L2 与连续运行证据**
 
-1. 在真实业务 PostgreSQL 可用后回验迁移与同一套 owner 隔离查询，不把独立 SQLite 试航库冒充生产数据库。
-2. 在 Docker/Podman 条件具备后完成一个安全小型开源项目的 L2；Telegram、Reddit 和 3–7 天 Scheduler 继续按各自授权验收。
+1. 在 Docker/Podman 条件具备后完成一个安全小型开源项目的 L2；不将当前 PostgreSQL 迁移验收扩大为代码执行授权。
+2. 生产/Supabase PostgreSQL 部署时另行验证密码/TLS、最小权限、备份恢复和连续运行；Telegram、Reddit 和 3–7 天 Scheduler 继续按各自授权验收。
 3. DeepSeek / RunningHub 后续调用继续受每日 ¥10、明确批准、幂等和未知提交停止规则约束；单次试航不等于连续生产稳定性。
 
 26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 27 真实证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。
@@ -194,6 +197,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 25：本地图片永久存储、原子写入、SHA-256 回验与 owner 隔离安全预览。
 - Phase 26：DeepSeek 真实小额试航与 RunningHub → 本地归档真实样本。
 - Phase 27：GitHub/HN 真实跨源发现 → DeepSeek → L1 → 内容质量门 → RunningHub → 本地预览 → Review Inbox 的单次闭环。
+- Phase 28：本机真实 PostgreSQL 独立测试库的迁移、存量回填、降级/重升级、Schema 对齐、约束/索引、owner 隔离与最小业务闭环。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope
@@ -348,3 +352,11 @@ V0.1 明确不做：
 - **内容决定**：草稿经一次自动返修后通过最终事实/AI 味检查，仍保持 `DRAFT`；没有 Publish Job 或自动发布能力。
 - **费用事实**：DeepSeek 6 次共 31,481/6,374 输入/输出 Token，可确认估算 ¥0.1518；RunningHub 只提交 1 次，供应商返回实际费用 ¥0.0150；合计 ¥0.1668。
 - **完成边界**：业务闭环在独立 SQLite 试航库完成，Dashboard/Review Inbox/本地图片预览已真实网页回验；真实 PostgreSQL、Docker L2、Reddit、Telegram 和 3–7 天运行仍未验证。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。
+
+## 2026-09-01 — Phase 28 真实 PostgreSQL 迁移验收完成
+
+- **授权和隔离决定**：先只读确认 PostgreSQL 16.15 及现有无关 `pupubox` 库；经用户明确授权后，只创建 `project_intelligence_test` 受限 role 和两个名称明确的测试库。
+- **迁移事实**：13 个 revision 在真实 PostgreSQL 上 base → head 通过；带旧 `READY` 草稿的 `0008 → 0009` 正确回填 v1/v2；独立降级库 head → base → head 通过。
+- **Schema 决定**：首次 `alembic check` 发现 ORM 遗漏已在迁移中存在的 `ck_scheduled_tasks_interval`。保留数据库安全约束，补齐 ORM metadata 和回归测试；修复后无 Schema 漂移。
+- **owner 事实**：合成两 owner 在同一 PostgreSQL 库的 Project/Job 互不可见，跨 owner API 返回 404；这证明当前应用层隔离，不等于 PostgreSQL RLS 或公开多租户系统。
+- **数据边界**：SQLite 试航库未导入 PostgreSQL；正向库保留合成验收数据，降级只在另一个空间执行。本次不是生产/Supabase、备份恢复、TLS、压力或 3–7 天运行验收。详细证据见 `docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`。
