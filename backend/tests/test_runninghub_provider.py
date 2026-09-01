@@ -86,10 +86,10 @@ async def test_default_model_api_uses_gpt_image_2_low_price_2k_16_by_9():
 
 @pytest.mark.asyncio
 async def test_factory_defaults_to_direct_gpt_image_2_without_workflow():
-    provider = create_image_provider(
-        Settings(_env_file=None, runninghub_api_key="test-runninghub-key")
-    )
+    settings = Settings(_env_file=None, runninghub_api_key="test-runninghub-key")
+    provider = create_image_provider(settings)
     try:
+        assert settings.runninghub_base_url == "https://www.runninghub.ai"
         assert isinstance(provider, RunningHubProvider)
         assert provider.submit_mode == "model_api"
         assert provider.model_identity == "gpt-image-2.0-low-price"

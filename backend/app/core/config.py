@@ -95,7 +95,8 @@ class Settings(BaseSettings):
     # GPU 自动预算保持 0；estimated_cost 只是提交前的保守预留值，不冒充供应商报价。
     image_provider: str = "runninghub"
     runninghub_api_key: str | None = None
-    runninghub_base_url: str = "https://www.runninghub.cn"
+    # 使用 RunningHub 海外版 API；中国站 .cn 不作为本项目默认入口。
+    runninghub_base_url: str = "https://www.runninghub.ai"
     # 默认直接调用 GPT-Image-2.0 低价渠道版；workflow 保留给自定义 ComfyUI 工作流。
     runninghub_submit_mode: Literal["model_api", "workflow"] = "model_api"
     runninghub_image_model: Literal["gpt-image-2.0-low-price"] = (

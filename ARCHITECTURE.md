@@ -561,7 +561,8 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 ## 35. Phase 26 RunningHub Default Model Preflight
 
 1. RunningHub 默认提交模式为直接模型 API，不再要求用户先创建 ComfyUI 工作流；默认模型身份是 `gpt-image-2.0-low-price`。
-2. 文生图固定调用官方低价渠道端点，请求参数为 `aspectRatio=16:9`、`resolution=2k`；API Key 只放 Authorization Header，不进入请求元数据或公共响应。
-3. `workflow` 模式仍受支持，并继续要求工作流 ID、Prompt 节点 ID 和字段映射；两种模式共享提交未知、人工批准、轮询、成本与归档边界。
-4. 官方明确提示低价渠道不保证实际 2K，多数结果可能仍是 1K；系统只能宣称“请求 2K”，真实输出尺寸必须在拿到样本后检查。
-5. 当前后端 164 项自动测试、前端 Lint、生产构建和 Python 编译通过；没有 RunningHub Key，不宣称真实 GPT-Image-2.0、生图质量、分辨率或账单已经验收。
+2. RunningHub API Base URL 固定使用海外版 `https://www.runninghub.ai`；中国站 `.cn` 不作为默认入口。
+3. 文生图固定调用官方低价渠道端点，请求参数为 `aspectRatio=16:9`、`resolution=2k`；API Key 只放 Authorization Header，不进入请求元数据或公共响应。
+4. `workflow` 模式仍受支持，并继续要求工作流 ID、Prompt 节点 ID 和字段映射；两种模式共享提交未知、人工批准、轮询、成本与归档边界。
+5. 官方明确提示低价渠道不保证实际 2K，多数结果可能仍是 1K；系统只能宣称“请求 2K”，真实输出尺寸必须在拿到样本后检查。
+6. 当前后端 164 项自动测试通过，本机已配置 RunningHub 海外版 Key；尚未发起付费任务，因此不宣称真实 GPT-Image-2.0、生图质量、分辨率或账单已经验收。

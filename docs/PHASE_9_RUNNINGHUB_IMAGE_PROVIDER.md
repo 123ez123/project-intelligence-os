@@ -1,6 +1,6 @@
 # Phase 9 — RunningHub ImageProvider 与 Generated Asset
 
-Phase 9 只把生图任务接入一个可替换的异步 Provider 合同，不把业务层写死在供应商接口上，也不在未批准时消耗 GPU 预算。2026-09-01 更新后，默认提交方式改为 RunningHub 的 GPT-Image-2.0 文生图低价渠道版；旧 ComfyUI 工作流模式继续保留。
+Phase 9 只把生图任务接入一个可替换的异步 Provider 合同，不把业务层写死在供应商接口上，也不在未批准时消耗 GPU 预算。2026-09-01 更新后，默认提交方式改为 RunningHub 海外版的 GPT-Image-2.0 文生图低价渠道版；旧 ComfyUI 工作流模式继续保留。
 
 ## 已实现闭环
 
@@ -22,12 +22,12 @@ V2 查询 → SUCCEEDED / FAILED
 
 ## RunningHub 官方合同边界
 
-本阶段根据 2026-08-31 查到的官方资料实现，未调用真实 API Key 或付费任务：
+本阶段根据 2026-09-01 查到的 RunningHub 海外版官方资料实现，API Base URL 固定为 `https://www.runninghub.ai`；当前只完成本地配置与受控替身测试，未调用真实外部接口或付费任务：
 
-- 工作流提交：[`POST /task/openapi/create`](https://www.runninghub.cn/runninghub-api-doc-cn/api-425749013)，返回 `taskId` 和任务状态。
-- 状态与结果查询：[`POST /openapi/v2/query`](https://www.runninghub.cn/runninghub-api-doc-cn/api-425767306)。旧状态接口已停止维护，旧结果接口已标记废弃。
-- ComfyUI 取消：[`POST /task/openapi/cancel`](https://www.runninghub.cn/runninghub-api-doc-cn/api-425749015)。官方没有确认所有标准模型任务都支持取消。
-- 错误分类参考[官方错误码表](https://www.runninghub.cn/runninghub-api-doc-en/doc-8287467)；项目只保存脱敏后的错误码和简短信息。
+- 工作流提交：`POST /task/openapi/create`，返回 `taskId` 和任务状态；详见 [RunningHub 海外版 API 文档](https://pre.runninghub.ai/runninghub-api-doc-en/) 的 ComfyUI Workflows。
+- 状态与结果查询：[`POST /openapi/v2/query`](https://pre.runninghub.ai/runninghub-api-doc-en/api-425767807)。旧状态接口已停止维护，旧结果接口已标记废弃。
+- ComfyUI 取消：[`POST /task/openapi/cancel`](https://pre.runninghub.ai/runninghub-api-doc-en/api-425761095)。官方没有确认所有标准模型任务都支持取消。
+- 错误分类参考[官方错误码表](https://pre.runninghub.ai/runninghub-api-doc-en/doc-8287467)；项目只保存脱敏后的错误码和简短信息。
 - 官方费用字段可能出现在 `usage.consumeMoney` 和 `usage.thirdPartyConsumeMoney`；原始 `usage/results` 会保存到 `result_data`，实际费用缺失时按预留额保守记账。
 - 官方没有公开通用提交幂等键、结果 URL 长期有效期或跨区域复用保证；本项目不做这些假设。
 
@@ -38,7 +38,8 @@ V2 查询 → SUCCEEDED / FAILED
 - 官方接口：`POST /openapi/v2/rhart-image-g-2/text-to-image`
 - 请求比例：`16:9`
 - 请求分辨率：`2k`
-- 官方资料：[`GPT-Image-2.0 文生图低价渠道版`](https://www.runninghub.cn/runninghub-api-doc-cn/api-448183264)
+- API Base URL：`https://www.runninghub.ai`
+- 官方资料：[`GPT-Image-2.0 文生图低价渠道版`](https://pre.runninghub.ai/runninghub-api-doc-en/api-448184541)
 
 低价渠道版支持请求 1K/2K/4K，但 RunningHub 官方明确说明它不保证精准输出 2K/4K，多数情况下仍可能返回 1K。系统因此只记录“请求 2K”，不会把结果冒充为已验证 2K。若把 `RUNNINGHUB_SUBMIT_MODE` 改成 `workflow`，才重新要求工作流 ID 和 Prompt 节点 ID。
 
@@ -59,6 +60,6 @@ Content 主列表不增加按钮墙。图片能力在草稿详情 Drawer 的折�
 
 - 自动测试使用受控 Fake HTTP/Provider，覆盖成功、V2 轮询、完整结果数组、费用字段、限流、未知提交、HTTPS URL、审批、幂等、候选上限和 API 状态。
 - 默认模型回归验证了低价版端点、Bearer Header、`2k`、`16:9` 请求体和旧工作流兼容路径；当前后端总测试数为 164 项。
-- 当前未配置用户授权的 RunningHub Key，因此没有真实 GPT-Image-2.0 任务、真实成本或实际分辨率证据。
+- 本机已配置用户提供的 RunningHub 海外版 Key，但尚未发起付费任务，因此没有真实 GPT-Image-2.0 结果、真实成本或实际分辨率证据。
 - `result_url` 只是供应商结果线索；Phase 25 已接入本地永久归档，但只有真实下载、校验和写入成功后才填写 `storage_path`。
 - 评分卡、数据表、性能图和文字信息卡继续由 HTML/React/Template Renderer 生成，不调用 AI 生图。

@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 25（本地图片永久存储与 owner 隔离安全预览已完成；真实 Provider Key 仍待授权验收）**
+**当前实现里程碑：Phase 25（本地图片永久存储与 owner 隔离安全预览已完成；Provider Key 已本机配置，真实付费调用仍待授权验收）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 Docker L2 或 3–7 天连续运行证据；下一重点是在用户提供 Key 后进行 DeepSeek 小额试航和 RunningHub → 本地归档真实试航。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。本机已配置 DeepSeek 和 RunningHub 海外版 Key，但当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 Docker L2 或 3–7 天连续运行证据；下一重点是经用户授权后进行 DeepSeek 小额试航和 RunningHub → 本地归档真实试航。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -317,4 +317,12 @@ V0.1 明确不做：
 - **用户决定**：默认模型采用 GPT-Image-2.0 低价版本，请求 2K、16:9。
 - **查证事实**：RunningHub 官方低价渠道文生图端点为 `/openapi/v2/rhart-image-g-2/text-to-image`，支持 `aspectRatio` 和 `resolution` 参数，但明确不保证 2K/4K，且多数情况下可能仍输出 1K。
 - **实现决定**：默认使用 `model_api` 直接模型接口，只要求 RunningHub Key；保留 `workflow` 模式作为可选兼容路径。
-- **验证边界**：只通过受控 HTTP 检查端点、Header 和请求体；真实画质、分辨率、稳定性、成本与归档仍待用户提供 Key 后小额验收。
+- **验证边界**：只通过受控 HTTP 检查端点、Header 和请求体；Key 后续已本机配置，但真实画质、分辨率、稳定性、成本与归档仍待小额验收。
+
+## 2026-09-01 — RunningHub 固定使用海外版 API
+
+- **用户决定**：项目需要连接 RunningHub 海外版，不使用中国站 `.cn`。
+- **查证事实**：RunningHub 海外版官方 GPT-Image-2.0 接口示例使用 `https://www.runninghub.ai/openapi/v2/rhart-image-g-2/text-to-image`。
+- **实现决定**：代码默认值、本地环境和环境变量模板统一使用 `https://www.runninghub.ai`；结果图片域名白名单仍以真实 API 响应为准，不把 API 域名误当成图片 CDN 域名。
+- **验证边界**：本次只切换并测试 API 入口，不调用付费任务；真实生图连通性、结果和成本仍需小额验收。
+- **后续状态**：用户已提供海外版 RunningHub API Key，并只写入本机 Git 忽略的 `.env`；只读预检确认配置完整，尚未发起付费生图。
