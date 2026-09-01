@@ -252,6 +252,22 @@ async def test_l1_user_edit_test_claim_is_saved_but_blocked_from_ready(session, 
 
 
 @pytest.mark.asyncio
+async def test_plural_we_is_not_mistaken_for_first_person_test_claim(session, owner):
+    draft = await _make_draft(session, owner, suffix="plural")
+    result = await save_user_edit(
+        session,
+        owner_id=owner.id,
+        draft_id=draft.id,
+        title="保守结论",
+        body="我们只能确认官方测试未通过，尚未判断失败原因。",
+        edit_request_id="plural-we",
+        base_version_number=2,
+    )
+    assert result.event is not None
+    assert result.event.diff_data["fact_boundary_violations"] == []
+
+
+@pytest.mark.asyncio
 async def test_repeated_signal_requires_two_different_drafts_and_stays_pending(session, owner):
     first = await _make_draft(session, owner, suffix="signal-one")
     second = await _make_draft(session, owner, suffix="signal-two")
