@@ -74,7 +74,7 @@ from app.api.project_queries import (
 )
 from app.core.config import get_settings
 from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
-from app.db.models import GeneratedAsset, Project, SystemJob, TestRun
+from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun
 from app.db.session import get_session
 from app.jobs.service import JobIdempotencyConflict, create_job
 from app.content.queries import (
@@ -1232,10 +1232,26 @@ async def get_generated_asset_content(
     owner = await find_owner_by_email(session, settings.app_owner_email)
     asset = (
         await session.scalar(
-            select(GeneratedAsset).where(
+            select(GeneratedAsset)
+            # 素材必须仍绑定当前草稿版本。用户编辑出新版本后，旧素材不能继续
+            # 被下载，避免审核箱把过期图片和新文案混在一起。
+            .join(
+                ContentDraft,
+                ContentDraft.id == GeneratedAsset.content_draft_id,
+            )
+            .join(
+                ContentVersion,
+                (ContentVersion.id == GeneratedAsset.content_version_id)
+                & (ContentVersion.draft_id == ContentDraft.id)
+                & (ContentVersion.version_number == GeneratedAsset.source_version_number),
+            )
+            .where(
                 GeneratedAsset.id == asset_id,
                 GeneratedAsset.owner_id == owner.id,
                 GeneratedAsset.status == GeneratedAssetStatus.SUCCEEDED,
+                ContentDraft.owner_id == owner.id,
+                ContentDraft.current_version_number == GeneratedAsset.source_version_number,
+                ContentVersion.owner_id == owner.id,
             )
         )
         if owner is not None
