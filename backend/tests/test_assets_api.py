@@ -175,6 +175,20 @@ async def test_local_archived_asset_preview_is_owner_scoped_and_hides_disk_path(
         ) as client:
             metadata = await client.get(f"/api/v1/assets/{asset.id}")
             preview = await client.get(f"/api/v1/assets/{asset.id}/content")
+            # 旧版本素材不能随着草稿投影更新而继续进入审核预览。
+            draft.current_version_number += 1
+            await session.commit()
+            stale = await client.get(f"/api/v1/assets/{asset.id}/content")
+            draft.current_version_number -= 1
+            await session.commit()
+            # 被篡改的逻辑路径和摘要都必须安全失败，不能泄露磁盘内容。
+            asset.storage_path = "local://../outside.png"
+            await session.commit()
+            path_tampered = await client.get(f"/api/v1/assets/{asset.id}/content")
+            asset.storage_path = stored.storage_path
+            asset.content_sha256 = "0" * 64
+            await session.commit()
+            hash_tampered = await client.get(f"/api/v1/assets/{asset.id}/content")
             monkeypatch.setattr(
                 routes,
                 "get_settings",
@@ -192,4 +206,7 @@ async def test_local_archived_asset_preview_is_owner_scoped_and_hides_disk_path(
     assert preview.headers["content-type"] == "image/png"
     assert preview.headers["x-content-type-options"] == "nosniff"
     assert preview.content == payload
+    assert stale.status_code == 404
+    assert path_tampered.status_code == 404
+    assert hash_tampered.status_code == 404
     assert hidden.status_code == 404

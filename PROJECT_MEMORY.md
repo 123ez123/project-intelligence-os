@@ -361,3 +361,10 @@ V0.1 明确不做：
 - **Schema 决定**：首次 `alembic check` 发现 ORM 遗漏已在迁移中存在的 `ck_scheduled_tasks_interval`。保留数据库安全约束，补齐 ORM metadata 和回归测试；修复后无 Schema 漂移。
 - **owner 事实**：合成两 owner 在同一 PostgreSQL 库的 Project/Job 互不可见，跨 owner API 返回 404；这证明当前应用层隔离，不等于 PostgreSQL RLS 或公开多租户系统。
 - **数据边界**：SQLite 试航库未导入 PostgreSQL；正向库保留合成验收数据，降级只在另一个空间执行。本次不是生产/Supabase、备份恢复、TLS、压力或 3–7 天运行验收。详细证据见 `docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`。
+
+## 2026-09-02 — Phase 35 审核箱素材版本关联验收
+
+- **查证事实**：独立 PostgreSQL 开发库的一张既有 RunningHub 素材已完成本地归档；owner、草稿、具体 ContentVersion、版本号、MIME、大小和 SHA-256 均可一致验证。独立 loopback API 返回 `200 image/png`，字节数和摘要与数据库真值一致。
+- **修复决定**：素材下载除 owner、成功状态和完整性字段外，必须验证素材版本仍是该草稿的当前版本；用户编辑产生新版本后，旧素材安全返回 404，不能在审核箱混用。
+- **安全验证**：非 owner、篡改逻辑路径、篡改 SHA-256、旧版本素材均返回 404；公共元数据和 API 继续不暴露临时 URL、逻辑路径或绝对路径。
+- **边界**：本阶段未新建或重试任何 RunningHub 任务，未发布内容，也没有触碰 Phase 30；受控浏览器的前端开发进程被环境回收，无法完成可视 UI 截图，不能把该限制误报为素材/API 失败。详细记录见 `docs/PHASE_35_REVIEW_ASSET_LINKAGE_ACCEPTANCE.md`。
