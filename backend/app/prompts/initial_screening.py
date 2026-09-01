@@ -45,4 +45,5 @@ def build_request(
         max_output_tokens=700,
         timeout_seconds=timeout_seconds,
         max_retries=max_retries,
+        reasoning_effort="none",
     )

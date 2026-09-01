@@ -96,6 +96,7 @@ def build_generation_request(input_data: dict, *, timeout_seconds: int, max_retr
         max_output_tokens=3600,
         timeout_seconds=timeout_seconds,
         max_retries=max_retries,
+        reasoning_effort="none",
     )
 
 
@@ -109,6 +110,7 @@ def build_quality_request(input_data: dict, *, timeout_seconds: int, max_retries
         max_output_tokens=1600,
         timeout_seconds=timeout_seconds,
         max_retries=max_retries,
+        reasoning_effort="none",
     )
 
 
@@ -122,4 +124,5 @@ def build_revision_request(input_data: dict, *, timeout_seconds: int, max_retrie
         max_output_tokens=3600,
         timeout_seconds=timeout_seconds,
         max_retries=max_retries,
+        reasoning_effort="none",
     )

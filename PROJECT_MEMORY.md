@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 26（DeepSeek 三任务与 RunningHub 单图真实小额试航已完成；本地归档、实际像素和 owner 隔离安全预览已回验）**
+**当前实现里程碑：Phase 27（真实 GitHub/HN 采集、跨源去重、DeepSeek 初筛/研究/内容质量门、L1、RunningHub 单图、本地安全预览和人工审核箱已在同一试航库贯通）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 26 已取得真实 DeepSeek 初筛/研究/写作样本和一张 RunningHub 海外版图片样本，并验证本地归档、安全预览与 `2048 × 1152` 实际像素；当前仍没有用户真实编辑、真实 Docker L2、真实业务 PostgreSQL 或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环，选中 `glukicov/slideops`，生成带证据的小红书待审草稿和一张本地归档配图；当前仍没有用户真实编辑、真实 Docker L2、真实业务 PostgreSQL 或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -93,6 +93,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。Phase 26 已补一张真实 RunningHub 本地归档与安全预览样本。
 - Phase 26 已真实调用 `deepseek-v4-flash`：初筛 584/125、研究 1071/771、写作 644/230 输入/输出 Token，三次 Schema 均通过，高峰保守费用合计 ¥0.017031。首次默认思考初筛曾返回 `incomplete` 且 usage 未保留，按 ¥0.25 预留上限保守计入；后续经用户再次授权显式关闭思考并成功，不能把未知费用冒充精确账单。
 - RunningHub 海外版唯一提交一张 GPT-Image-2.0 低价渠道图片，请求 2K、16:9；供应商返回费用 ¥0.0150，真实文件为 PNG `2048 × 1152`、2,479,675 字节。结果域名已精确加入本机白名单，图片已本地归档并通过 owner 隔离 API 返回 200；一个样本不代表供应商以后保证 2K。
+- Phase 27 真实采集 HN `showstories` 40 条和 GitHub 定向结果 5 条，`glukicov/slideops` 实际跨源去重为一个 Project/两个 Source。DeepSeek 六次共 31,481 输入 / 6,374 输出 Token，可确认估算 ¥0.1518；RunningHub 一次实际费用 ¥0.0150，本次可确认合计 ¥0.1668。
+- Phase 27 的 SlideOps L1 固定 commit 为 `a6951fb51fa2a86fdd60ff8dde38a44ef204ee1b`，结论固定 `L1 / C / L1_STATIC_ONLY`，官方测试 `NOT_RUN`；草稿为 `DRAFT / PASSED`，发布 Job 为 0，Dashboard 和 Review Inbox 真实网页已回验。
+- Phase 27 收尾时后端 165 项自动测试、前端 Lint 和生产构建通过；真实试航库、`.env`/`.dev.vars` 和图片文件均保持 Git 忽略。
 
 # 6. Completed
 
@@ -144,7 +147,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - V0.1 的 26 项已有逐条状态矩阵；实现层主闭环已覆盖，但真实 L2、连续运行及真实外部 Provider 仍未全部验收。
 - 品牌名、最终域名和 Logo 未定，且当前明确不需要决定。
 - 用户尚未提供真实历史内容样本；Example Library、Style Memory 和 Recent Taste 的空状态是事实，不用演示数据填充。
-- Phase 7 的 Content Provider 链路、严格 Schema、预算和质量门只经过受控 Fake Provider 测试；没有真实 LLM 调用、真实成本或真实 X / 小红书草稿结果。
+- Phase 27 已有一份真实 DeepSeek 小红书草稿和完整质量门样本；仍只是单次试航，没有用户真实编辑、发布或长期文风学习证据。
 - 当前没有真实用户草稿修改；Phase 8 的 Version / Diff / Learning / Suggestion 只经过受控测试数据，不得宣称已学会真实用户偏好。
 - Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
@@ -154,13 +157,13 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 8. Next Milestone
 
-**Phase 26 已完成；下一重点是真实基础设施与连续运行证据**
+**Phase 27 已完成；下一重点是真实基础设施与连续运行证据**
 
 1. 在真实业务 PostgreSQL 可用后回验迁移与同一套 owner 隔离查询，不把独立 SQLite 试航库冒充生产数据库。
 2. 在 Docker/Podman 条件具备后完成一个安全小型开源项目的 L2；Telegram、Reddit 和 3–7 天 Scheduler 继续按各自授权验收。
 3. DeepSeek / RunningHub 后续调用继续受每日 ¥10、明确批准、幂等和未知提交停止规则约束；单次试航不等于连续生产稳定性。
 
-26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 26 真实证据见 `docs/PHASE_26_REAL_PILOT.md`。
+26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 27 真实证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。
 
 # 9. Future Roadmap
 
@@ -190,6 +193,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 24：DeepSeek Responses API、严格 JSON Schema、独立用量与成本身份。
 - Phase 25：本地图片永久存储、原子写入、SHA-256 回验与 owner 隔离安全预览。
 - Phase 26：DeepSeek 真实小额试航与 RunningHub → 本地归档真实样本。
+- Phase 27：GitHub/HN 真实跨源发现 → DeepSeek → L1 → 内容质量门 → RunningHub → 本地预览 → Review Inbox 的单次闭环。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope
@@ -335,3 +339,12 @@ V0.1 明确不做：
 - **RunningHub 事实**：唯一一次提交成功，返回费用 ¥0.0150；实际 PNG 为 `2048 × 1152`。结果域名 `rh-hk-images-1252422369.cos.ap-hongkong.myqcloud.com` 已精确加入 Git 忽略的本机白名单。
 - **存储与预览事实**：文件已按 SHA-256 原子归档到 Git 忽略目录；owner 隔离内容 API 返回 200 且字节一致，公共元数据不含临时 URL、逻辑路径或绝对磁盘路径。
 - **边界**：真实业务 PostgreSQL 仍不可用，本次使用独立 SQLite 试航库；一个成功图片样本不证明低价渠道长期保证 2K，也不证明连续生产稳定性。详细证据见 `docs/PHASE_26_REAL_PILOT.md`。
+
+## 2026-09-01 — Phase 27 真实端到端闭环完成
+
+- **选择决定**：只处理实际跨 HN/GitHub 合并、官方元数据和近期 Release 证据最完整的 `glukicov/slideops`；初筛为 `WATCH` 不冒充高分核心方向。
+- **LLM 决定**：初筛、研究和内容三类结构化 Prompt 正式使用 `reasoning_effort=none`，并在真实请求中使用 `max_retries=0`，避免默认思考占满输出和不明重放费用。
+- **安全决定**：SlideOps 只做固定 commit 的 L1/C 静态核验；规则命中高风险工作流信号后保持 `APPROVAL_REQUIRED`，未自动升级 L2。
+- **内容决定**：草稿经一次自动返修后通过最终事实/AI 味检查，仍保持 `DRAFT`；没有 Publish Job 或自动发布能力。
+- **费用事实**：DeepSeek 6 次共 31,481/6,374 输入/输出 Token，可确认估算 ¥0.1518；RunningHub 只提交 1 次，供应商返回实际费用 ¥0.0150；合计 ¥0.1668。
+- **完成边界**：业务闭环在独立 SQLite 试航库完成，Dashboard/Review Inbox/本地图片预览已真实网页回验；真实 PostgreSQL、Docker L2、Reddit、Telegram 和 3–7 天运行仍未验证。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。

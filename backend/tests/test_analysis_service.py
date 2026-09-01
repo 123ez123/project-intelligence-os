@@ -203,6 +203,7 @@ async def test_screening_job_persists_strict_scores_usage_and_cost(session, owne
     assert screening.personal_relevance_score == 91
     assert await session.scalar(select(func.count(ProviderUsage.id))) == 1
     assert provider.requests[0].output_schema_name == "initial_screening"
+    assert provider.requests[0].reasoning_effort == "none"
 
 
 @pytest.mark.asyncio
@@ -295,6 +296,7 @@ async def test_research_persists_separated_evidence_and_never_test_evidence(sess
     }
     assert all(item.evidence_type != EvidenceType.TEST_EVIDENCE for item in evidence)
     assert evidence[0].source_url == "https://github.com/example/repo#readme"
+    assert provider.requests[0].reasoning_effort == "none"
 
 
 @pytest.mark.asyncio

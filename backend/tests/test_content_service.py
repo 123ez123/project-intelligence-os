@@ -40,11 +40,13 @@ class FakeContentProvider:
         self.calls: list[str] = []
         self.client_request_ids: list[str | None] = []
         self.inputs: list[dict] = []
+        self.reasoning_efforts: list[str | None] = []
 
     async def request(self, request: LLMRequest) -> LLMResponse:
         self.calls.append(request.prompt_version)
         self.client_request_ids.append(request.client_request_id)
         self.inputs.append(request.input_data)
+        self.reasoning_efforts.append(request.reasoning_effort)
         evidence_key = next(iter(request.input_data["evidence_catalog"]))
         if request.prompt_version == "content-quality-v1":
             output = {"passed": True, "issues": [], "revision_instructions": []}
@@ -182,6 +184,7 @@ async def test_content_pipeline_revises_fabricated_l1_test_wording_only_once(ses
     ]
     assert len(set(provider.client_request_ids)) == 4
     assert all(item and creation.job.id in item for item in provider.client_request_ids)
+    assert provider.reasoning_efforts == ["none"] * 4
 
 
 @pytest.mark.asyncio

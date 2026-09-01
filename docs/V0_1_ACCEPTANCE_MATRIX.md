@@ -9,37 +9,37 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 26 小额真实试航已完成。DeepSeek 三类结构化请求与 RunningHub 单图、本地归档、实际像素和安全预览已有真实样本；连续生产运行仍未验收。
+当前实现里程碑：Phase 27 真实端到端试运行已完成。GitHub/HN 采集、实际跨源去重、DeepSeek 初筛/研究/小红书内容质量门、L1、RunningHub 单图、本地归档与 Dashboard/Review Inbox 已在同一试航库贯通；连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
 | 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | 持久化 Scheduler、重启补跑、单实例心跳和常驻入口已实现并完成短运行；仍需生产环境 3–7 天记录。 |
 | 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
-| 3 | 同一项目正确去重 | CONTROLLED_VERIFIED | GitHub repo URL 跨 HN/Reddit 合并测试通过，原帖仍作为独立 Source/Mention 保存。 |
-| 4 | 程序规则先过滤 | CONTROLLED_VERIFIED | 规则在持久化/AI 前执行，被过滤 Candidate 和原因仍保存。 |
-| 5 | AI Initial Screening 工作 | REAL_VERIFIED | `deepseek-v4-flash` 真实初筛返回严格 Schema；584 输入 / 125 输出 Token。 |
-| 6 | 高分项目生成 Research Report | REAL_VERIFIED | DeepSeek 真实研究请求通过 Schema 和事实分层；1071 输入 / 771 输出 Token。 |
+| 3 | 同一项目正确去重 | REAL_VERIFIED | `glukicov/slideops` 真实从 HN 和 GitHub 进入同一 Project，保存两个 Source，`deduplicated_count=1`。 |
+| 4 | 程序规则先过滤 | REAL_VERIFIED | HN 真实 40 条中程序规则先过滤 34 条；GitHub 小范围真实查询 5 条过滤 3 条，后续 AI 只处理所选项目。 |
+| 5 | AI Initial Screening 工作 | REAL_VERIFIED | `deepseek-v4-flash` 真实闭环初筛返回严格 Schema；2,067 输入 / 129 输出 Token，决策 `WATCH`。 |
+| 6 | 高分项目生成 Research Report | REAL_VERIFIED | 按本次“证据最完整+相关度最高”规则唯一选中 SlideOps；DeepSeek 真实研究 6,586/1,830 Token，保存 11 条分层证据。 |
 | 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 和真实数据库读写链路已验收。 |
 | 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
 | 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | BLOCKED_EXTERNAL | 当前主机无 Docker/Podman；不得称为实测。 |
-| 11 | 保存测试日志和证据 | CONTROLLED_VERIFIED | 日志脱敏、Evidence/Artifact/Report 持久化测试通过；真实 L2 样本待 #10。 |
+| 11 | 保存测试日志和证据 | CONTROLLED_VERIFIED | SlideOps 已真实保存固定 commit 的 L1 Artifact/Finding/Report；运行日志仍需真实 L2 样本 #10。 |
 | 12 | 官方 Claim 与测试结果对照 | CONTROLLED_VERIFIED | Claim Verification 模型与保守 `NOT_TESTED` 边界已测；真实 L2 对照待 #10。 |
-| 13 | 生成小红书草稿 | CONTROLLED_VERIFIED | DeepSeek 写作 Provider 已真实连通；本次打点使用 X Schema，小红书完整业务草稿仍待真实样本。 |
+| 13 | 生成小红书草稿 | REAL_VERIFIED | SlideOps 小红书草稿经真实 DeepSeek 生成、初检、一次返修和复检，最终 `DRAFT / PASSED`。 |
 | 14 | 生成 X 草稿 | REAL_VERIFIED | DeepSeek 真实 X 写作结构化请求通过 Schema；644 输入 / 230 输出 Token。完整 Review 流水线仍有受控测试。 |
-| 15 | 内容知道测试可信度 | CONTROLLED_VERIFIED | 内容输入固定 Test Level/Confidence；L1/C 伪“实测”措辞会被确定性拦截。 |
+| 15 | 内容知道测试可信度 | REAL_VERIFIED | 真实草稿绑定 `L1 / C`，明确写明“静态核验（未执行测试）/并非个人实测”，质量门最终通过。 |
 | 16 | RunningHub 生成封面/头图 | REAL_VERIFIED | 唯一一次真实低价版 2K、16:9 提交成功；实际 PNG `2048 × 1152`，费用 ¥0.0150，并完成本地归档和安全预览。 |
 | 17 | 保存 AI 原稿、最终稿、Diff | CONTROLLED_VERIFIED | 不可变 Content Version 和结构化 Diff 自动测试通过；尚无用户真实编辑样本。 |
 | 18 | 记录 Persona Learning Event | CONTROLLED_VERIFIED | 幂等 Learning Event 测试通过；真实行为样本待积累。 |
 | 19 | 形成 Persona Suggestion | CONTROLLED_VERIFIED | 两个不同草稿同信号才生成 Suggestion 的闸门已测。 |
 | 20 | 未批准不改长期 Persona | CONTROLLED_VERIFIED | 接受前后版本边界已测。 |
-| 21 | GPU / 昂贵任务需批准 | CONTROLLED_VERIFIED | GPU 自动预算 ¥0，图片请求先 `WAITING_APPROVAL`。 |
+| 21 | GPU / 昂贵任务需批准 | REAL_VERIFIED | 本次图片先持久化为 `WAITING_APPROVAL`，使用用户明确计费授权转 `QUEUED` 后才提交一次。 |
 | 22 | 高风险代码不因高分直接执行 | CONTROLLED_VERIFIED | Security Policy 高于评分，L2 三道闸门测试通过。 |
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
 | 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Jobs API 读取同时绑定配置 owner。 |
 | 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | request/dedupe 唯一约束、原子领取与图片未知提交边界已测；跨 owner 幂等冲突不会返回既有任务。 |
-| 26 | 核心页面遵守 DESIGN.md | CONTROLLED_VERIFIED | 列表只保留判断字段，详情进 Drawer；空状态区分真实原因；归档低频信息只进 Settings；已忽略/拒绝项目不进入 Dashboard 今日重点；前端 Lint/生产构建已通过。 |
+| 26 | 核心页面遵守 DESIGN.md | REAL_VERIFIED | 真实试航库下，Dashboard 首位显示 SlideOps、相关度 75、待审核 1 和成本 ¥0.17；Content Drawer 显示 `L1/C`、质量通过、不会自动发布和本地安全图片预览。 |
 
 ## 当前结论
 
-实现层面的主闭环已经建立，Phase 26 又补齐了 DeepSeek 三任务和 RunningHub 单图的真实小额样本、本地归档与安全预览证据。单次真实样本不等于生产稳定性；V0.1 仍不能宣布最终完成，真实 Docker L2、PostgreSQL、Telegram、Reddit 与 3–7 天连续运行仍依赖授权或基础设施。详细试航记录见 `docs/PHASE_26_REAL_PILOT.md`。
+真实单次业务闭环已在 Phase 27 贯通，且没有把 L1 冒充 L2、没有自动发布或重复生图。单次样本不等于生产稳定性；V0.1 仍不能宣布最终完成，真实 Docker L2、PostgreSQL、Telegram、Reddit 与 3–7 天连续运行仍依赖授权或基础设施。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`。
