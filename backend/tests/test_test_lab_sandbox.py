@@ -14,12 +14,18 @@ from app.core.enums import (
 from app.db.models import Project, TestRun as DbTestRun
 from app.discovery.github import GitHubTreeEntry, GitHubTreePayload
 from app.test_lab.sandbox import (
+    CommandResult,
+    DockerSandboxRunner,
     L2GateRejected,
+    SandboxPlan,
     SandboxExecutionError,
+    _inspect_container_json,
+    _sample_container_resources,
     build_l2_plan,
     docker_create_command,
     materialize_pinned_source,
 )
+import app.test_lab.sandbox as sandbox_module
 
 
 PINNED_IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -204,3 +210,75 @@ async def test_materializer_rejects_symlink_before_downloading(tmp_path: Path):
             destination=tmp_path / "source",
             plan=plan,
         )
+
+
+@pytest.mark.asyncio
+async def test_runtime_sampling_and_inspection_ignore_invalid_docker_json(monkeypatch):
+    async def fake_execute(argv: list[str], *, timeout: float | None = None) -> CommandResult:
+        if argv[1] == "stats":
+            return CommandResult(
+                returncode=0,
+                stdout='{"CPUPerc":"2.50%","MemUsage":"8MiB / 128MiB","PIDs":"2"}\n',
+                stderr="",
+            )
+        if argv[1] == "inspect" and ".State" in argv[-2]:
+            return CommandResult(returncode=0, stdout='{"OOMKilled":false,"ExitCode":0}\n', stderr="")
+        if argv[1] == "inspect":
+            return CommandResult(returncode=0, stdout="not-json\n", stderr="")
+        raise AssertionError(argv)
+
+    monkeypatch.setattr(sandbox_module, "_execute", fake_execute)
+
+    sample = await _sample_container_resources(
+        docker_binary="docker", container_name="pios-l2-test", started=0, timeout_seconds=1
+    )
+    state = await _inspect_container_json(
+        docker_binary="docker", container_name="pios-l2-test", field="State"
+    )
+    limits = await _inspect_container_json(
+        docker_binary="docker", container_name="pios-l2-test", field="HostConfig"
+    )
+
+    assert sample is not None and sample["CPUPerc"] == "2.50%"
+    assert isinstance(sample["captured_after_seconds"], float)
+    assert state == {"OOMKilled": False, "ExitCode": 0}
+    assert limits is None
+
+
+@pytest.mark.asyncio
+async def test_runner_starts_hard_wait_before_resource_sampling(monkeypatch, tmp_path: Path):
+    calls: list[str] = []
+
+    async def fake_execute(argv: list[str], *, timeout: float | None = None) -> CommandResult:
+        calls.append(argv[1])
+        if argv[1] == "wait":
+            await __import__("asyncio").sleep(0.01)
+            return CommandResult(returncode=0, stdout="0\n", stderr="")
+        if argv[1] == "stats":
+            return CommandResult(returncode=0, stdout='{"CPUPerc":"1.00%","MemUsage":"4MiB / 128MiB","PIDs":"1"}\n', stderr="")
+        if argv[1] == "inspect":
+            value = '{"OOMKilled":false,"ExitCode":0}' if ".State" in argv[-2] else '{"Memory":134217728,"PidsLimit":32}'
+            return CommandResult(returncode=0, stdout=value + "\n", stderr="")
+        return CommandResult(returncode=0, stdout="", stderr="")
+
+    async def fake_best_effort(argv: list[str]) -> bool:
+        calls.append(argv[1])
+        return True
+
+    monkeypatch.setattr(sandbox_module, "_execute", fake_execute)
+    monkeypatch.setattr(sandbox_module, "_best_effort", fake_best_effort)
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "test.py").write_text("# controlled fixture\n", encoding="utf-8")
+    plan = SandboxPlan(
+        language="python", image=PINNED_IMAGE, command=("python", "-V"),
+        timeout_seconds=1, cpus=0.5, memory_mb=128, pids_limit=32,
+        max_files=10, max_source_bytes=1000, max_log_characters=1000,
+        resource_sample_interval_seconds=1,
+    )
+
+    result = await DockerSandboxRunner().run(source_dir=source, plan=plan, run_id="phase31")
+
+    assert calls.index("wait") < calls.index("stats")
+    assert result.resource_samples and result.container_state == {"OOMKilled": False, "ExitCode": 0}
+    assert result.container_limits == {"Memory": 134217728, "PidsLimit": 32}

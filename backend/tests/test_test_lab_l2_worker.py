@@ -25,7 +25,7 @@ from app.db.models import (
 )
 from app.discovery.github import GitHubTreeEntry, GitHubTreePayload
 from app.jobs.service import create_job
-from app.test_lab.l2_service import queue_l2_verification
+from app.test_lab.l2_service import build_resource_evidence, queue_l2_verification
 from app.test_lab.l2_worker import process_l2_jobs
 from app.test_lab.sandbox import SandboxRunResult
 
@@ -61,6 +61,20 @@ class FakeSandboxRunner:
             cleanup_succeeded=True,
             container_name=f"pios-l2-{run_id[:8]}",
             image_reference=plan.image,
+            resource_samples=(
+                {"CPUPerc": "1.00%", "MemUsage": "12MiB / 128MiB", "PIDs": "2"},
+                {"CPUPerc": "3.50%", "MemUsage": "16MiB / 128MiB", "PIDs": "3"},
+            ),
+            container_state={"OOMKilled": False, "ExitCode": 0},
+            container_limits={
+                "NanoCpus": 500_000_000,
+                "Memory": 134_217_728,
+                "PidsLimit": 32,
+                "NetworkMode": "none",
+                "ReadonlyRootfs": True,
+                "CapDrop": ["ALL"],
+                "SecurityOpt": ["no-new-privileges=true"],
+            },
         )
 
 
@@ -168,7 +182,48 @@ async def test_l2_worker_persists_real_boundary_evidence_and_not_tested_claims(s
     assert run is not None and run.test_level == Level.L2
     assert run.confidence == ConfidenceGrade.B
     assert run.runtime_report["official_test_result"] == "PASSED"
+    resource_evidence = run.runtime_report["sandbox"]["resource_evidence"]
+    assert resource_evidence["sampling"]["sample_count"] == 2
+    assert resource_evidence["sampling"]["peak_cpu_percent"] == 3.5
+    assert resource_evidence["sampling"]["peak_memory_bytes"] == 16 * 1024 * 1024
+    assert resource_evidence["actual_limits"]["network_mode"] == "none"
     assert run.environment["network"] == "none"
     assert run.environment["host_mounts"] == []
     assert "must-not-persist" not in "\n".join(item.content_text or "" for item in logs)
     assert claim is not None and claim.status == ClaimVerificationStatus.NOT_TESTED
+
+
+def test_resource_evidence_keeps_unknown_values_unknown_and_records_oom():
+    result = SandboxRunResult(
+        exit_code=137,
+        timed_out=False,
+        duration_seconds=0.8,
+        stdout="",
+        stderr="",
+        resource_sample=None,
+        cleanup_succeeded=True,
+        container_name="pios-l2-test",
+        image_reference=PINNED_IMAGE,
+        resource_samples=({"CPUPerc": "bad", "MemUsage": "unknown", "PIDs": "?"},),
+        container_state={"OOMKilled": True},
+        container_limits={"Memory": 134_217_728, "PidsLimit": 32},
+    )
+
+    evidence = build_resource_evidence(result)
+
+    assert evidence["sampling"]["sample_count"] == 1
+    assert evidence["sampling"]["peak_cpu_percent"] is None
+    assert evidence["sampling"]["peak_memory_bytes"] is None
+    assert evidence["sampling"]["peak_pids"] is None
+    assert evidence["observed_exit"]["oom_killed"] is True
+    assert evidence["actual_limits"]["memory_bytes"] == 134_217_728
+
+    unknown = build_resource_evidence(
+        SandboxRunResult(
+            exit_code=None, timed_out=False, duration_seconds=0, stdout="", stderr="",
+            resource_sample=None, cleanup_succeeded=True, container_name="pios-l2-test",
+            image_reference=PINNED_IMAGE,
+        )
+    )
+    assert unknown["observed_exit"]["oom_killed"] is None
+    assert unknown["observed_exit"]["error_present"] is None

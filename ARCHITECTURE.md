@@ -578,6 +578,13 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 
 Phase 28 已补齐本机真实 PostgreSQL 迁移证据；Phase 29 已补一次真实 Docker L2 执行与证据保存，资源极限的真实触发和 3–7 天连续运行仍待后续验收。
 
+## 37. Phase 31 L2 Resource Evidence Boundary
+
+1. L2 Runner 在容器运行期有限采样 Docker stats，并在删除前读取 State 与 HostConfig；空或异常 stats 保持未知，不能伪造零值。
+2. Runtime Report 保存采样数、峰值、超时/OOM 观察与实际限制；它们证明“观察到什么”，不把限制参数或单次样本冒充资源限制真实触发。
+3. 本阶段不改 Scheduler、迁移、L2 三道闸门、系统白名单命令、固定 commit 物化或 Job 状态含义。
+4. Phase 31 只完成受控实现和独立 PostgreSQL 开发库 Schema 回归；真实超时、OOM、PID、超输出触发仍要求固定镜像预加载和单独授权验收。
+
 ## 35. Phase 26 RunningHub Default Model Preflight
 
 1. RunningHub 默认提交模式为直接模型 API，不再要求用户先创建 ComfyUI 工作流；默认模型身份是 `gpt-image-2.0-low-price`。

@@ -2,7 +2,9 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from decimal import Decimal
 import hashlib
+import json
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 
 from sqlalchemy import select
@@ -34,6 +36,7 @@ from app.test_lab.sandbox import (
     SANDBOX_POLICY_VERSION,
     SandboxPlan,
     SandboxRunner,
+    SandboxRunResult,
     build_l2_plan,
     materialize_pinned_source,
 )
@@ -93,6 +96,89 @@ async def queue_l2_verification(
 
 def _evidence_digest(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+_MEMORY_AMOUNT = re.compile(r"^([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?i?B)$", re.IGNORECASE)
+
+
+def _memory_bytes(value: object) -> int | None:
+    """把 Docker 的 `12MiB / 128MiB` 左侧转为字节；未知格式保持未知。"""
+    if not isinstance(value, str):
+        return None
+    match = _MEMORY_AMOUNT.fullmatch(value.split("/", 1)[0].strip())
+    if match is None:
+        return None
+    amount = float(match.group(1))
+    unit = match.group(2).lower()
+    powers = {"b": 0, "kb": 1, "mb": 2, "gb": 3, "tb": 4, "kib": 1, "mib": 2, "gib": 3, "tib": 4}
+    power = powers.get(unit)
+    if power is None:
+        return None
+    base = 1024 if "i" in unit else 1000
+    return int(amount * (base**power))
+
+
+def _percentage(value: object) -> float | None:
+    if not isinstance(value, str) or not value.endswith("%"):
+        return None
+    try:
+        return float(value[:-1].strip())
+    except ValueError:
+        return None
+
+
+def _integer(value: object) -> int | None:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _maximum(values: list[int | float | None]) -> int | float | None:
+    known = [value for value in values if value is not None]
+    return max(known) if known else None
+
+
+def _observed_bool(source: dict[str, object], key: str) -> bool | None:
+    """Docker 未返回字段时保留未知，不能把“没读到”伪装成 false。"""
+    value = source.get(key)
+    return value if isinstance(value, bool) else None
+
+
+def build_resource_evidence(result: SandboxRunResult) -> dict[str, object]:
+    """把原始 Docker 观察压缩为稳定证据，不把“未观察到”误写成零使用量。"""
+    samples = list(result.resource_samples)
+    peak_cpu = _maximum([_percentage(sample.get("CPUPerc")) for sample in samples])
+    peak_memory = _maximum([_memory_bytes(sample.get("MemUsage")) for sample in samples])
+    peak_pids = _maximum([_integer(sample.get("PIDs")) for sample in samples])
+    state = result.container_state or {}
+    limits = result.container_limits or {}
+    return {
+        "sampling": {
+            "sample_count": len(samples),
+            "peak_cpu_percent": peak_cpu,
+            "peak_memory_bytes": peak_memory,
+            "peak_pids": peak_pids,
+            "observed_samples": samples,
+        },
+        "observed_exit": {
+            "timed_out": result.timed_out,
+            "exit_code": result.exit_code,
+            "oom_killed": _observed_bool(state, "OOMKilled"),
+            "error_present": (
+                bool(state["Error"]) if isinstance(state.get("Error"), str) else None
+            ),
+        },
+        "actual_limits": {
+            "nano_cpus": limits.get("NanoCpus"),
+            "memory_bytes": limits.get("Memory"),
+            "pids_limit": limits.get("PidsLimit"),
+            "network_mode": limits.get("NetworkMode"),
+            "readonly_rootfs": limits.get("ReadonlyRootfs"),
+            "cap_drop": limits.get("CapDrop"),
+            "security_opt": limits.get("SecurityOpt"),
+        },
+    }
 
 
 async def _save_text_evidence(
@@ -249,16 +335,18 @@ async def execute_l2_verification(
             metadata={"exit_code": result.exit_code, "timed_out": result.timed_out},
         )
     redacted_stderr = redact_evidence_text(result.stderr) if result.stderr else ""
-    resource_content = str(result.resource_sample or {})
+    resource_evidence = build_resource_evidence(result)
+    # sort_keys 让同样的 Docker 观察得到稳定摘要和摘要哈希，便于人工复核。
+    resource_content = json.dumps(resource_evidence, ensure_ascii=False, sort_keys=True)
     session.add(
         TestEvidence(
             test_run_id=run.id,
             evidence_key="runtime-resource-sample",
             evidence_type=TestEvidenceType.METRIC,
-            title="沙箱资源采样",
+            title="沙箱运行期资源与限制证据",
             content_text=resource_content,
             content_sha256=_evidence_digest(resource_content),
-            metadata_json=result.resource_sample or {"available": False},
+            metadata_json=resource_evidence,
         )
     )
     claim_count = await _save_claim_boundaries(session, run=run)
@@ -283,8 +371,8 @@ async def execute_l2_verification(
         "official_test_result": official_result,
         "demo_result": "NOT_RUN",
         "runtime_result": official_result,
-        "cpu_usage": (result.resource_sample or {}).get("CPUPerc"),
-        "ram_usage": (result.resource_sample or {}).get("MemUsage"),
+        "cpu_usage": resource_evidence["sampling"]["peak_cpu_percent"],
+        "ram_usage": resource_evidence["sampling"]["peak_memory_bytes"],
         "gpu_usage": None,
         "errors": [redacted_stderr] if redacted_stderr and not passed else [],
         "warnings": ([] if result.cleanup_succeeded else ["Sandbox cleanup could not be confirmed"]),
@@ -307,6 +395,7 @@ async def execute_l2_verification(
             "exit_code": result.exit_code,
             "cleanup_succeeded": result.cleanup_succeeded,
             "container_name": result.container_name,
+            "resource_evidence": resource_evidence,
         },
         "conclusion": run.conclusion,
     }

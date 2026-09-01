@@ -43,6 +43,7 @@ class SandboxPlan:
     max_files: int
     max_source_bytes: int
     max_log_characters: int
+    resource_sample_interval_seconds: int
     estimated_cost_cny: float = 0
 
 
@@ -64,6 +65,10 @@ class SandboxRunResult:
     cleanup_succeeded: bool
     container_name: str
     image_reference: str
+    # 单点 resource_sample 为兼容已有调用方保留；新字段才表达运行期的多次观察。
+    resource_samples: tuple[dict[str, object], ...] = ()
+    container_state: dict[str, object] | None = None
+    container_limits: dict[str, object] | None = None
 
 
 class SandboxRunner(Protocol):
@@ -172,6 +177,7 @@ def build_l2_plan(
         max_files=settings.test_sandbox_max_files,
         max_source_bytes=settings.test_sandbox_max_source_bytes,
         max_log_characters=settings.test_sandbox_max_log_characters,
+        resource_sample_interval_seconds=settings.test_sandbox_resource_sample_interval_seconds,
         estimated_cost_cny=estimated_cost,
     )
 
@@ -246,6 +252,11 @@ async def _execute(argv: list[str], *, timeout: float | None = None) -> CommandR
         process.kill()
         await process.communicate()
         raise
+    except asyncio.CancelledError:
+        # 采样任务取消时也回收 Docker CLI 子进程，不能留下后台 stats 命令。
+        process.kill()
+        await process.communicate()
+        raise
     return CommandResult(
         returncode=process.returncode or 0,
         stdout=stdout.decode("utf-8", errors="replace"),
@@ -259,6 +270,76 @@ async def _best_effort(argv: list[str]) -> bool:
     except (OSError, TimeoutError):
         return False
     return result.returncode == 0
+
+
+def _parse_docker_json(raw: str) -> dict[str, object] | None:
+    """只接受 Docker CLI 的单个 JSON 对象，异常输出不当作资源证据。"""
+    if not raw.strip():
+        return None
+    try:
+        value = json.loads(raw.strip().splitlines()[-1])
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+async def _sample_container_resources(
+    *, docker_binary: str, container_name: str, started: float, timeout_seconds: float
+) -> dict[str, object] | None:
+    """采集一次 Docker stats，并带相对时间，避免写入宿主机绝对时钟信息。"""
+    stats = await _execute(
+        [docker_binary, "stats", "--no-stream", "--format", "{{json .}}", container_name],
+        timeout=timeout_seconds,
+    )
+    if stats.returncode != 0:
+        return None
+    sample = _parse_docker_json(stats.stdout)
+    if sample is None:
+        return None
+    sample["captured_after_seconds"] = round(time.monotonic() - started, 3)
+    return sample
+
+
+async def _collect_resource_samples(
+    *,
+    docker_binary: str,
+    container_name: str,
+    started: float,
+    wait_task: asyncio.Task[CommandResult],
+    interval_seconds: int,
+    timeout_seconds: int,
+) -> list[dict[str, object]]:
+    """旁路采样：等待任务已先启动，stats 卡住也不能推迟沙箱 stop。"""
+    samples: list[dict[str, object]] = []
+    sample_timeout = min(5.0, float(interval_seconds), float(timeout_seconds))
+    while not wait_task.done():
+        try:
+            sample = await _sample_container_resources(
+                docker_binary=docker_binary,
+                container_name=container_name,
+                started=started,
+                timeout_seconds=sample_timeout,
+            )
+        except (OSError, TimeoutError):
+            sample = None
+        if sample is not None:
+            samples.append(sample)
+        done, _ = await asyncio.wait({wait_task}, timeout=interval_seconds)
+        if done:
+            break
+    return samples
+
+
+async def _inspect_container_json(
+    *, docker_binary: str, container_name: str, field: str
+) -> dict[str, object] | None:
+    inspected = await _execute(
+        [docker_binary, "inspect", "--format", f"{{{{json .{field}}}}}", container_name],
+        timeout=20,
+    )
+    if inspected.returncode != 0:
+        return None
+    return _parse_docker_json(inspected.stdout)
 
 
 def docker_create_command(
@@ -328,6 +409,9 @@ class DockerSandboxRunner:
         timed_out = False
         exit_code: int | None = None
         resource_sample: dict[str, object] | None = None
+        resource_samples: list[dict[str, object]] = []
+        container_state: dict[str, object] | None = None
+        container_limits: dict[str, object] | None = None
         cleanup_succeeded = True
         image_built = False
         container_created = False
@@ -370,11 +454,25 @@ class DockerSandboxRunner:
             )
             if started_container.returncode != 0:
                 raise SandboxExecutionError("Sandbox container start failed")
-            try:
-                waited = await _execute(
+            # 先启动 wait 的硬超时控制；采样只作旁路，绝不能延后 stop。
+            wait_task = asyncio.create_task(
+                _execute(
                     [self.docker_binary, "wait", container_name],
                     timeout=plan.timeout_seconds,
                 )
+            )
+            sampler_task = asyncio.create_task(
+                _collect_resource_samples(
+                    docker_binary=self.docker_binary,
+                    container_name=container_name,
+                    started=started,
+                    wait_task=wait_task,
+                    interval_seconds=plan.resource_sample_interval_seconds,
+                    timeout_seconds=plan.timeout_seconds,
+                )
+            )
+            try:
+                waited = await wait_task
                 if waited.returncode != 0:
                     raise SandboxExecutionError("Could not read sandbox exit status")
                 exit_code = int(waited.stdout.strip().splitlines()[-1])
@@ -388,6 +486,24 @@ class DockerSandboxRunner:
                 )
                 if stopped.returncode != 0:
                     stderr_parts.append("Sandbox timeout stop command failed.")
+            finally:
+                if wait_task.done():
+                    # wait 已结束时让采样协程自行收口，保留它刚刚取得的最后一项样本。
+                    resource_samples = await sampler_task
+                else:
+                    sampler_task.cancel()
+                    try:
+                        resource_samples = await sampler_task
+                    except asyncio.CancelledError:
+                        pass
+
+            # 容器删除前读取 State/HostConfig：前者可证明 OOM 或真实退出码，后者可回验实际限制。
+            container_state = await _inspect_container_json(
+                docker_binary=self.docker_binary, container_name=container_name, field="State"
+            )
+            container_limits = await _inspect_container_json(
+                docker_binary=self.docker_binary, container_name=container_name, field="HostConfig"
+            )
 
             logs = await _execute(
                 [self.docker_binary, "logs", container_name], timeout=30
@@ -395,15 +511,8 @@ class DockerSandboxRunner:
             stdout_parts.append(logs.stdout)
             stderr_parts.append(logs.stderr)
 
-            stats = await _execute(
-                [self.docker_binary, "stats", "--no-stream", "--format", "{{json .}}", container_name],
-                timeout=20,
-            )
-            if stats.returncode == 0 and stats.stdout.strip():
-                try:
-                    resource_sample = json.loads(stats.stdout.strip().splitlines()[-1])
-                except json.JSONDecodeError:
-                    resource_sample = {"raw": stats.stdout.strip()[:2000]}
+            # 已退出容器可能无法再取 stats；保留最后一次成功运行期采样，不伪造零值。
+            resource_sample = resource_samples[-1] if resource_samples else None
         finally:
             removed_container = (
                 await _best_effort([self.docker_binary, "rm", "--force", container_name])
@@ -428,4 +537,7 @@ class DockerSandboxRunner:
             cleanup_succeeded=cleanup_succeeded,
             container_name=container_name,
             image_reference=plan.image,
+            resource_samples=tuple(resource_samples),
+            container_state=container_state,
+            container_limits=container_limits,
         )

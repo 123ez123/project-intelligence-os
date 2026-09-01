@@ -63,7 +63,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 28（真实本机 PostgreSQL 16.15 独立测试库已完成正向迁移、存量回填、完整降级/重升级、Schema 对齐、约束/索引、owner 隔离和最小业务闭环验收）；Phase 29 已完成一次真实 Docker L2 受控执行与 PostgreSQL 证据保存，但该项目官方测试失败，不能冒充通过；Phase 30 已启动固定 commit 的独立 PostgreSQL Discovery 观察环境，连续 7 天证据尚在采集，不能提前宣称完成。**
+**当前实现里程碑：Phase 31 已受控补强 L2 运行期资源采样、退出状态和实际 Docker 限制的结构化证据；Phase 29 已完成一次真实 Docker L2 受控执行与 PostgreSQL 证据保存，但该项目官方测试失败，不能冒充通过。资源限制的真实触发仍待单独验收。**
 
 完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环；Phase 28 又在两个独立 PostgreSQL 测试库验证了 13 个 Alembic revision、31 张表、约束/索引、存量草稿回填、完整降级和应用层 owner 隔离。当前仍没有用户真实编辑、真实 Docker L2、生产/Supabase PostgreSQL 部署或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
@@ -99,7 +99,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 28 在用户授权后创建受限本机测试 role `project_intelligence_test`、正向库 `project_intelligence_migration_test` 和独立降级库 `project_intelligence_downgrade_test`；没有触碰无关 `pupubox` 数据库。
 - Phase 28 完成 PostgreSQL 16.15 的 base → head、带旧 `READY` 草稿的 `0008 → 0009` 回填、head → base → head；验证 31 张表、119 条约束、96 个索引，无效索引和未验证约束均为 0。
 - 真实 PostgreSQL `alembic check` 暴露 `ScheduledTask` ORM 遗漏 `ck_scheduled_tasks_interval` 的 Schema 漂移；已保留数据库安全约束并补齐模型/回归测试。最小业务闭环验证两个 owner 的 Project/Job 互不可见，后端全量 `166 passed`，前端 Lint/生产构建通过。
-- Phase 30 于 2026-09-02 00:12:47 CST 启动 7 天固定观察：独立 detached Worktree 固定在 `5c863eac3c652284a3303b67319122a70915fa69`，独立 PostgreSQL 库为 `project_intelligence_phase30_observation`，独立 LaunchAgent 只运行 GitHub/HN/Reddit Scheduler。首轮真实补跑 GitHub 成功 30 条、HN 成功 3 条、Reddit 因 OAuth 未配置明确失败；`provider_usage` 为 0，未调用 DeepSeek、RunningHub、Docker L2 或自动发布。详见 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`；计划结束前不得把连续运行写为已验收。
+- Phase 31 未触碰 Scheduler 合同，在独立 Worktree 与独立开发 PostgreSQL 库中补强 L2 的运行期多次采样、Docker `State` / `HostConfig` 回验和稳定 Evidence；后端全量测试为 `169 passed`。固定基础镜像未预加载，所以没有把真实 OOM、PID、超时或超输出触发写成已验证。
 
 # 6. Completed
 
@@ -161,9 +161,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 8. Next Milestone
 
-**Phase 29 已完成一次真实 L2；当前重点是 Phase 30 连续运行证据**
+**Phase 28 已完成；下一重点是 Docker L2 与连续运行证据**
 
-1. 保持 Phase 30 固定观察环境至计划结束，复核心跳、三源 Job、失败原因、Provider 用量和优雅停止；不让后续开发 Worktree 改变该环境。
+1. 在 Docker/Podman 条件具备后完成一个安全小型开源项目的 L2；不将当前 PostgreSQL 迁移验收扩大为代码执行授权。
 2. 生产/Supabase PostgreSQL 部署时另行验证密码/TLS、最小权限、备份恢复和连续运行；Telegram、Reddit 和 3–7 天 Scheduler 继续按各自授权验收。
 3. DeepSeek / RunningHub 后续调用继续受每日 ¥10、明确批准、幂等和未知提交停止规则约束；单次试航不等于连续生产稳定性。
 
@@ -361,10 +361,3 @@ V0.1 明确不做：
 - **Schema 决定**：首次 `alembic check` 发现 ORM 遗漏已在迁移中存在的 `ck_scheduled_tasks_interval`。保留数据库安全约束，补齐 ORM metadata 和回归测试；修复后无 Schema 漂移。
 - **owner 事实**：合成两 owner 在同一 PostgreSQL 库的 Project/Job 互不可见，跨 owner API 返回 404；这证明当前应用层隔离，不等于 PostgreSQL RLS 或公开多租户系统。
 - **数据边界**：SQLite 试航库未导入 PostgreSQL；正向库保留合成验收数据，降级只在另一个空间执行。本次不是生产/Supabase、备份恢复、TLS、压力或 3–7 天运行验收。详细证据见 `docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`。
-
-## 2026-09-02 — Phase 30 固定 Discovery 观察环境启动
-
-- **隔离决定**：以 detached Worktree 固定 commit `5c863eac3c652284a3303b67319122a70915fa69`，并锁定 Worktree；使用独立 PostgreSQL 库、独立 LaunchAgent、独立日志，运行脚本不执行 git 更新。
-- **范围决定**：Scheduler 只运行 GitHub/HN/Reddit Discovery；LLM Provider 和 RunningHub Key 置空，Sandbox 明确关闭，不启动 API/前端服务，因此没有监听端口或公网暴露。
-- **首轮事实**：Scheduler 在数据库记录心跳和三个每日任务；GitHub 成功持久化 30 条、HN 成功持久化 3 条、Reddit 因缺 OAuth 凭据失败。`provider_usage` 为 0。
-- **未完成边界**：观察窗口是 2026-09-02 00:12:47 至 2026-09-09 00:12:47 CST；尚无连续 7 天、重启恢复或 Reddit OAuth 成功证据。完整操作与停止命令见 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`。
