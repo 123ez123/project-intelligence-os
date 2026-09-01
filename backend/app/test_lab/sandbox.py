@@ -282,6 +282,11 @@ def docker_create_command(
         "--memory", f"{plan.memory_mb}m",
         "--memory-swap", f"{plan.memory_mb}m",
         "--pids-limit", str(plan.pids_limit),
+        # Docker daemon 侧也要限制保留日志，不能只在 Python 进程取回后截断。
+        # 这样陌生代码即使持续写 stdout/stderr，也不会无限占用宿主的容器日志磁盘。
+        "--log-driver", "local",
+        "--log-opt", f"max-size={max(1, (plan.max_log_characters + 1023) // 1024)}k",
+        "--log-opt", "max-file=1",
         "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m,uid=65532,gid=65532",
         "--workdir", "/workspace",
         "--init",
@@ -373,6 +378,13 @@ class DockerSandboxRunner:
             except TimeoutError:
                 timed_out = True
                 stderr_parts.append("Sandbox execution timed out.")
+                # 先显式停止，再收集日志和做 finally 清理。不能把“等待超时”
+                # 误写成容器已经终止，也不能让陌生进程继续运行到清理阶段。
+                stopped = await _execute(
+                    [self.docker_binary, "stop", "--time", "0", container_name], timeout=30
+                )
+                if stopped.returncode != 0:
+                    stderr_parts.append("Sandbox timeout stop command failed.")
 
             logs = await _execute(
                 [self.docker_binary, "logs", container_name], timeout=30

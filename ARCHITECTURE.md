@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。当前没有真实 GPU 任务或 S3/R2 上传，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
+- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。Docker 29.7.2 和固定 Python 基础镜像已在 Phase 29 确认可用，但真实项目 L2 在 GitHub 公开 API 限流时的受控物化阶段失败，尚无真实容器运行证据。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 - Phase 28 已在本机 PostgreSQL 16.15 的两个独立测试库完成 base/head 升级、存量草稿回填、完整降级/重升级、Schema 对齐、约束/索引和应用层 owner 隔离验收；它不等于生产/Supabase 或 3–7 天运行验收。
 
@@ -567,7 +567,7 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 4. 图片内容只通过 owner 隔离 API 返回，响应为私有且禁止 MIME 嗅探；供应商临时 URL 继续留在后端归档链路。
 5. Phase 26 已用一张真实 RunningHub PNG 验证下载、SHA-256、本地原子存储与 owner 隔离预览；本地磁盘仍不是异地备份。
 
-Phase 28 已补齐本机真实 PostgreSQL 迁移证据；下一重点是 Docker L2 与 3–7 天连续运行证据。
+Phase 28 已补齐本机真实 PostgreSQL 迁移证据；Phase 29 已确认 Docker 和固定镜像，但真实 L2 仍需在 GitHub 额度恢复后从同一固定 commit 继续；之后重点是 3–7 天连续运行证据。
 
 ## 35. Phase 26 RunningHub Default Model Preflight
 

@@ -63,7 +63,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 28（真实本机 PostgreSQL 16.15 独立测试库已完成正向迁移、存量回填、完整降级/重升级、Schema 对齐、约束/索引、owner 隔离和最小业务闭环验收）**
+**当前实现里程碑：Phase 28（真实本机 PostgreSQL 16.15 独立测试库已完成正向迁移、存量回填、完整降级/重升级、Schema 对齐、约束/索引、owner 隔离和最小业务闭环验收）；Phase 29 已开始真实 Docker L2 验收，但受 GitHub 公开 API 限流阻断，尚未完成真实容器执行。**
 
 完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环；Phase 28 又在两个独立 PostgreSQL 测试库验证了 13 个 Alembic revision、31 张表、约束/索引、存量草稿回填、完整降级和应用层 owner 隔离。当前仍没有用户真实编辑、真实 Docker L2、生产/Supabase PostgreSQL 部署或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
@@ -143,7 +143,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - V0.1 不做公开登录，但 Phase 14 已增加生产环境单用户 Bearer 边界；缺少 `API_ACCESS_TOKEN` 时受保护 API 安全失败。Sites 读写经服务端 Token/同源代理，Token 不下发浏览器。
 - 用户尚未提供 Telegram Token/chat id/公网 webhook，所以未向真实 Telegram 发送消息或修改 Bot 配置。
 - Telegram `sendMessage` 无业务幂等键；进程在远端成功但本地标记 `SENT` 前崩溃的极端情况仍可能重复发送。
-- 当前开发主机没有 Docker/Podman/Colima，因此没有真实 Docker L2。Phase 28 已补齐本机真实 PostgreSQL 16.15 独立测试库迁移结果，但不等于生产/Supabase 部署、备份恢复、TLS 或连续运行验收。
+- Docker 29.7.2 已在本机确认可用，固定 `python:3.12-slim` digest 也已预加载；Phase 29 对真实 `anacamilly/UnittestPython` 完成 L1 放行，但 GitHub `core` 公开额度耗尽，L2 在容器创建前被受控物化流程阻断。因此仍没有真实 Docker L2 运行证据。Phase 28 已补齐本机真实 PostgreSQL 16.15 独立测试库迁移结果，但不等于生产/Supabase 部署、备份恢复、TLS 或连续运行验收。
 - L1 静态规则可能误报或漏报，不是安全审计；安全分只是版本化启发式，不能证明仓库安全。
 - 当前 L2 只允许无外部依赖的 Python/Node 小项目；没有域名级 egress allowlist 时不自动安装依赖。
 - V0.1 验收项“至少一个安全小型开源项目完成 L2”尚未满足；不得宣称已实测。

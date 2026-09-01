@@ -1,0 +1,41 @@
+# Phase 29 — 真实 Docker L2 受控执行验收记录
+
+执行日期：2026-09-01。
+
+## 已查证事实
+
+- 开始时只读检查确认 Docker Client/Server 均为 `29.7.2`，Daemon 可响应；没有安装或修改 Docker。
+- 本机原先没有可用基础镜像。只读取 Docker Hub 官方 `python:3.12-slim` 清单后，预拉取固定 digest `sha256:e5c9fa26ffb76e11e0f054f30dc2523a2f9693f0c36c0cf1e39b27e152d899fc`；没有使用 `latest`。
+- 为避免改动 Phase 28 的 owner 样本，在 `project_intelligence_migration_test` 这个专用 PostgreSQL 验收库中创建了明确标记的 Phase 29 owner。该库当时已是 revision `20260901_0013`。
+- 只选择一个公开、小型、无依赖清单的 Python 项目 `anacamilly/UnittestPython`。L1 真实固定 commit 为 `7fe1ab9ee70a8588fe6cdc48d09f2ca71036f31d`，结论 `ELIGIBLE_FOR_L2`、安全分 100、`manifest_paths=[]`、`declared_count=0`，并发现 `tests/`。L1 没有执行代码。
+- L2 队列使用项目既有 Security → Cost → Sandbox 顺序：成本为 ¥0，启用的 sandbox 配置为固定镜像、`0.5` CPU、`128 MiB` 内存、`32` PID、`30` 秒和 `8 KiB` 保留日志；运行命令仍由系统固定为 `python -m unittest discover -s tests -v`。
+
+## 未能完成真实容器执行的原因
+
+两条明确记录的 L2 Job 都在 GitHub 固定 commit 的逐 blob 物化阶段失败，尚未创建容器：
+
+1. 初始 L2 Job：`bebda11c-e5d2-458c-8534-6675cb59c436`。
+2. 在只读确认额度后进行的一次人工验收重试：`09f7aa52-cff4-4a7f-842c-9c03058a5233`。
+
+两次错误均为 GitHub `core` API 公开额度耗尽。随后直接读取同一 tree endpoint 得到 `403`、`x-ratelimit-remaining: 0`，重置时间 `2026-09-02 00:12:15 CST`。系统没有 clone、下载仓库压缩包、改用宿主执行、使用未知安装脚本或自动重试绕过限制。失败记录保留在 PostgreSQL；`docker ps -a --filter name=^/pios-l2-` 没有残留容器。
+
+## 本次代码收紧
+
+`DockerSandboxRunner` 现在在等待超时时显式 `docker stop --time 0`，再收集日志和 finally 清理，不再只依赖最终 `rm --force`。创建容器时增加 Docker `local` 日志驱动、单文件和与配置相匹配的最大保留大小，避免只在 Python 读取后才截断日志。仍保持：无宿主挂载、无 Docker Socket、`--network none`、只读根文件系统、非 root、全部 capability 丢弃、`no-new-privileges`、CPU/内存/PID/tmpfs 限制和系统白名单命令。
+
+## 验收状态
+
+| 项目 | 状态 | 证据边界 |
+| --- | --- | --- |
+| Security / Cost / Sandbox 拒绝路径 | CONTROLLED_VERIFIED | 自动测试覆盖；本次真实 L1 也实际通过 Security 门。 |
+| 固定 digest、最小权限和资源参数 | CONTROLLED_VERIFIED | 固定镜像已真实预加载；参数由自动测试覆盖。尚无实际容器 inspect 证据。 |
+| 合法真实项目在断网容器执行 | NOT_VERIFIED | GitHub 限流在容器创建前阻断。 |
+| 超时、内存、进程、输出、宿主敏感路径、公网阻断 | CONTROLLED_VERIFIED | 代码/自动测试和 Docker 参数合同已覆盖；尚无真实容器试验。 |
+| L2 运行日志、证据、Claim 保存 PostgreSQL | NOT_VERIFIED | L1 与失败 L2 Job 已真实写入 PostgreSQL；L2 runtime evidence 需成功容器执行。 |
+| Dashboard / Test Lab 不误报通过 | CONTROLLED_VERIFIED | 两条 L2 均为 `FAILED`，没有成功运行结论或 Claim。真实 UI 回验待成功 L2 后一并执行。 |
+
+## 明确未做
+
+没有执行 L3、恶意代码、敏感测试、Docker privileged、Docker Socket、宿主网络、宿主敏感目录挂载、外部依赖安装、未知安装脚本、DeepSeek/RunningHub 付费调用或自动发布。
+
+结论：Docker 运行时和固定镜像准备已完成，真实公开项目 L1 也已通过；但真实 L2 容器执行被 GitHub 公开 API 限流阻断，Phase 29 不能宣布完成。额度恢复后只能从这个已选项目和固定 commit 继续，不应改选项目或绕过受控物化流程。

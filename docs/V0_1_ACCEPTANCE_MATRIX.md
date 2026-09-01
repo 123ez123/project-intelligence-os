@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成。Phase 27 的 GitHub/HN → DeepSeek → L1 → Content → RunningHub → Review Inbox 闭环仍保留；Phase 28 又在本机 PostgreSQL 16.15 独立测试库补齐了正向迁移、存量回填、完整降级/重升级、约束/索引、Job 幂等和 owner 隔离证据。生产/Supabase 部署与连续运行仍未验收。
+当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成；Phase 29 已确认 Docker 29.7.2 与固定 Python 镜像可用，并完成一个真实项目的 L1 放行，但真实 L2 被 GitHub 公开 API 限流在容器创建前阻断。Phase 27 的 GitHub/HN → DeepSeek → L1 → Content → RunningHub → Review Inbox 闭环仍保留；Phase 28 又在本机 PostgreSQL 16.15 独立测试库补齐了正向迁移、存量回填、完整降级/重升级、约束/索引、Job 幂等和 owner 隔离证据。生产/Supabase 部署与连续运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -22,7 +22,7 @@
 | 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 已在真实 PostgreSQL 上把 owner A 项目更新为 `SAVED`，随后 Detail/Dashboard 读回成功；owner B 项目对 owner A 返回 404。 |
 | 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
-| 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | BLOCKED_EXTERNAL | 当前主机无 Docker/Podman；不得称为实测。 |
+| 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | BLOCKED_EXTERNAL | Docker 29.7.2 与固定 digest 已真实可用；`anacamilly/UnittestPython` 的真实 L1 为 `ELIGIBLE_FOR_L2`，但 GitHub `core` 公开额度耗尽，逐 blob 物化在容器创建前失败。不得称为 L2 实测。见 `docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md`。 |
 | 11 | 保存测试日志和证据 | CONTROLLED_VERIFIED | SlideOps 已真实保存固定 commit 的 L1 Artifact/Finding/Report；运行日志仍需真实 L2 样本 #10。 |
 | 12 | 官方 Claim 与测试结果对照 | CONTROLLED_VERIFIED | Claim Verification 模型与保守 `NOT_TESTED` 边界已测；真实 L2 对照待 #10。 |
 | 13 | 生成小红书草稿 | REAL_VERIFIED | SlideOps 小红书草稿经真实 DeepSeek 生成、初检、一次返修和复检，最终 `DRAFT / PASSED`。 |
