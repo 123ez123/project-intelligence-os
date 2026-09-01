@@ -4,6 +4,8 @@ from decimal import Decimal
 import httpx
 import pytest
 
+from app.core.config import Settings
+from app.providers.factory import create_image_provider
 from app.providers.interfaces import ImageSubmitRequest
 from app.providers.runninghub import (
     ImageProviderMalformedResponse,
@@ -23,6 +25,7 @@ def make_provider(client: httpx.AsyncClient, **overrides) -> RunningHubProvider:
         "estimated_cost_cny": Decimal("1.2500"),
         "timeout_seconds": 10,
         "poll_max_retries": 1,
+        "submit_mode": "workflow",
         "client": client,
     }
     values.update(overrides)
@@ -36,6 +39,64 @@ def image_request() -> ImageSubmitRequest:
         timeout_seconds=8,
         metadata={"client_request_id": "local-only-do-not-send"},
     )
+
+
+@pytest.mark.asyncio
+async def test_default_model_api_uses_gpt_image_2_low_price_2k_16_by_9():
+    seen: list[httpx.Request] = []
+
+    def success_handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(
+            200,
+            json={"taskId": "rh-g2-1", "status": "RUNNING", "clientId": "client-g2"},
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(success_handler), base_url="https://runninghub.test"
+    ) as client:
+        provider = RunningHubProvider(
+            api_key="test-runninghub-key",
+            base_url="https://runninghub.test",
+            workflow_id=None,
+            prompt_node_id=None,
+            prompt_field_name="text",
+            estimated_cost_cny=Decimal("1.0"),
+            timeout_seconds=10,
+            poll_max_retries=1,
+            submit_mode="model_api",
+            image_model="gpt-image-2.0-low-price",
+            aspect_ratio="16:9",
+            resolution="2k",
+            client=client,
+        )
+        task = await provider.submit(image_request())
+
+    payload = json.loads(seen[0].content)
+    assert seen[0].url.path == "/openapi/v2/rhart-image-g-2/text-to-image"
+    assert payload == {
+        "prompt": "一张简洁的项目封面",
+        "aspectRatio": "16:9",
+        "resolution": "2k",
+    }
+    assert "apiKey" not in payload
+    assert task.provider_task_id == "rh-g2-1"
+    assert task.raw_metadata["model"] == "gpt-image-2.0-low-price"
+
+
+@pytest.mark.asyncio
+async def test_factory_defaults_to_direct_gpt_image_2_without_workflow():
+    provider = create_image_provider(
+        Settings(_env_file=None, runninghub_api_key="test-runninghub-key")
+    )
+    try:
+        assert isinstance(provider, RunningHubProvider)
+        assert provider.submit_mode == "model_api"
+        assert provider.model_identity == "gpt-image-2.0-low-price"
+        assert provider.aspect_ratio == "16:9"
+        assert provider.resolution == "2k"
+    finally:
+        await provider.close()
 
 
 @pytest.mark.asyncio

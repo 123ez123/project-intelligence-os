@@ -44,6 +44,18 @@ _RUNNING = {"RUNNING", "PROCESSING", "IN_PROGRESS"}
 _SUCCEEDED = {"SUCCESS", "SUCCEEDED", "COMPLETED"}
 _FAILED = {"FAILED", "FAILURE", "ERROR"}
 _CANCELLED = {"CANCELLED", "CANCELED"}
+_GPT_IMAGE_2_LOW_PRICE = "gpt-image-2.0-low-price"
+_GPT_IMAGE_2_LOW_PRICE_PATH = "/openapi/v2/rhart-image-g-2/text-to-image"
+_SUPPORTED_ASPECT_RATIOS = {
+    "1:1",
+    "16:9",
+    "9:16",
+    "4:3",
+    "3:4",
+    "3:2",
+    "2:3",
+}
+_SUPPORTED_RESOLUTIONS = {"1k", "2k", "4k"}
 
 
 def _decimal(value: Any) -> Decimal | None:
@@ -59,7 +71,7 @@ def _decimal(value: Any) -> Decimal | None:
 
 
 class RunningHubProvider:
-    """RunningHub 异步工作流适配器。
+    """RunningHub 异步图片适配器，支持直接模型 API 和旧工作流 API。
 
     提交接口没有公开的付费幂等保证，因此 submit 绝不自动重试。查询接口是只读
     操作，才允许有限重试。业务层还应在调用 submit 前持久化 SUBMITTING 状态，
@@ -71,27 +83,50 @@ class RunningHubProvider:
         *,
         api_key: str,
         base_url: str,
-        workflow_id: str,
-        prompt_node_id: str,
+        workflow_id: str | None,
+        prompt_node_id: str | None,
         prompt_field_name: str,
         estimated_cost_cny: Decimal,
         timeout_seconds: int,
         poll_max_retries: int,
+        submit_mode: str = "workflow",
+        image_model: str = _GPT_IMAGE_2_LOW_PRICE,
+        aspect_ratio: str = "16:9",
+        resolution: str = "2k",
         client: httpx.AsyncClient | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         if not api_key.strip():
             raise ValueError("RunningHub API key is required")
-        if not workflow_id.strip():
-            raise ValueError("RunningHub workflow id is required")
-        if not prompt_node_id.strip() or not prompt_field_name.strip():
-            raise ValueError("RunningHub prompt node mapping is required")
+        normalized_mode = submit_mode.strip().lower()
+        if normalized_mode not in {"model_api", "workflow"}:
+            raise ValueError("RunningHub submit mode must be model_api or workflow")
+        if normalized_mode == "workflow":
+            if not workflow_id or not workflow_id.strip():
+                raise ValueError("RunningHub workflow id is required")
+            if (
+                not prompt_node_id
+                or not prompt_node_id.strip()
+                or not prompt_field_name.strip()
+            ):
+                raise ValueError("RunningHub prompt node mapping is required")
+        elif image_model != _GPT_IMAGE_2_LOW_PRICE:
+            raise ValueError("Unsupported RunningHub direct image model")
+        if aspect_ratio not in _SUPPORTED_ASPECT_RATIOS:
+            raise ValueError("Unsupported RunningHub aspect ratio")
+        if resolution not in _SUPPORTED_RESOLUTIONS:
+            raise ValueError("Unsupported RunningHub resolution")
         if timeout_seconds <= 0 or poll_max_retries < 0:
             raise ValueError("RunningHub timeout/retry configuration is invalid")
 
+        self.submit_mode = normalized_mode
         self.workflow_id = workflow_id
         self.prompt_node_id = prompt_node_id
         self.prompt_field_name = prompt_field_name
+        self.image_model = image_model
+        self.aspect_ratio = aspect_ratio
+        self.resolution = resolution
+        self.model_identity = image_model if normalized_mode == "model_api" else workflow_id
         self.estimated_cost_cny = estimated_cost_cny
         self.timeout_seconds = timeout_seconds
         self.poll_max_retries = poll_max_retries
@@ -118,37 +153,45 @@ class RunningHubProvider:
         return self.estimated_cost_cny
 
     async def submit(self, request: ImageSubmitRequest) -> ImageTask:
-        node_info = list(request.metadata.get("node_info_list") or [])
-        prompt_replaced = False
-        normalized_nodes: list[dict[str, Any]] = []
-        for raw_node in node_info:
-            if not isinstance(raw_node, dict):
-                continue
-            node = dict(raw_node)
-            if (
-                str(node.get("nodeId")) == self.prompt_node_id
-                and str(node.get("fieldName")) == self.prompt_field_name
-            ):
-                node["fieldValue"] = request.prompt
-                prompt_replaced = True
-            normalized_nodes.append(node)
-        if not prompt_replaced:
-            normalized_nodes.append(
-                {
-                    "nodeId": self.prompt_node_id,
-                    "fieldName": self.prompt_field_name,
-                    "fieldValue": request.prompt,
-                }
-            )
-
-        payload: dict[str, Any] = {
-            "apiKey": self._api_key,
-            "workflowId": request.workflow or self.workflow_id,
-            "nodeInfoList": normalized_nodes,
-        }
+        if self.submit_mode == "model_api":
+            endpoint = _GPT_IMAGE_2_LOW_PRICE_PATH
+            payload: dict[str, Any] = {
+                "prompt": request.prompt,
+                "aspectRatio": self.aspect_ratio,
+                "resolution": self.resolution,
+            }
+        else:
+            endpoint = "/task/openapi/create"
+            node_info = list(request.metadata.get("node_info_list") or [])
+            prompt_replaced = False
+            normalized_nodes: list[dict[str, Any]] = []
+            for raw_node in node_info:
+                if not isinstance(raw_node, dict):
+                    continue
+                node = dict(raw_node)
+                if (
+                    str(node.get("nodeId")) == self.prompt_node_id
+                    and str(node.get("fieldName")) == self.prompt_field_name
+                ):
+                    node["fieldValue"] = request.prompt
+                    prompt_replaced = True
+                normalized_nodes.append(node)
+            if not prompt_replaced:
+                normalized_nodes.append(
+                    {
+                        "nodeId": self.prompt_node_id,
+                        "fieldName": self.prompt_field_name,
+                        "fieldValue": request.prompt,
+                    }
+                )
+            payload = {
+                "apiKey": self._api_key,
+                "workflowId": request.workflow or self.workflow_id,
+                "nodeInfoList": normalized_nodes,
+            }
         try:
             response = await self._client.post(
-                "/task/openapi/create",
+                endpoint,
                 json=payload,
                 headers=self._headers,
                 timeout=httpx.Timeout(request.timeout_seconds or self.timeout_seconds),
@@ -171,15 +214,17 @@ class RunningHubProvider:
             raise ImageProviderSubmitUnknown(
                 "RunningHub submit response was not safely conclusive"
             ) from exc
-        data = body.get("data")
-        if body.get("code") != 0 or not isinstance(data, dict):
+        wrapped = body.get("data")
+        data = wrapped if isinstance(wrapped, dict) else body
+        code = body.get("code")
+        if (code not in {None, 0, "0"}) or not isinstance(data, dict):
             self._raise_api_error(body, operation="submit")
         task_id = data.get("taskId")
         if not isinstance(task_id, (str, int)) or not str(task_id):
             raise ImageProviderSubmitUnknown(
                 "RunningHub accepted response without a task id; submission outcome is unknown"
             )
-        raw_status = data.get("taskStatus") or "QUEUED"
+        raw_status = data.get("taskStatus") or data.get("status") or "QUEUED"
         try:
             normalized_status = self._normalize_status(raw_status)
         except ImageProviderMalformedResponse:
@@ -190,7 +235,17 @@ class RunningHubProvider:
             provider_task_id=str(task_id),
             status=normalized_status,
             estimated_cost_cny=self.estimated_cost_cny,
-            raw_metadata={"client_id": data.get("clientId"), "raw_task_status": raw_status},
+            raw_metadata={
+                "client_id": data.get("clientId"),
+                "raw_task_status": raw_status,
+                "model": self.model_identity,
+                "aspect_ratio": (
+                    self.aspect_ratio if self.submit_mode == "model_api" else None
+                ),
+                "resolution_requested": (
+                    self.resolution if self.submit_mode == "model_api" else None
+                ),
+            },
         )
 
     async def poll(self, provider_task_id: str) -> ImageTask:
@@ -253,13 +308,21 @@ class RunningHubProvider:
             result_url=first["url"],
             usage=ProviderUsageResult(
                 provider="runninghub",
-                model=self.workflow_id,
+                model=self.model_identity,
                 estimated_cost_cny=self.estimated_cost_cny,
                 actual_cost_cny=actual_cost,
             ),
             raw_metadata={
                 "results": results,
                 "usage": usage,
+                "model": self.model_identity,
+                # 这里只记录请求值；低价渠道的真实输出尺寸必须从下载图片另行核验。
+                "aspect_ratio_requested": (
+                    self.aspect_ratio if self.submit_mode == "model_api" else None
+                ),
+                "resolution_requested": (
+                    self.resolution if self.submit_mode == "model_api" else None
+                ),
                 "output_type": first.get("outputType"),
                 "task_cost_time": usage.get("taskCostTime") or body.get("taskCostTime"),
             },

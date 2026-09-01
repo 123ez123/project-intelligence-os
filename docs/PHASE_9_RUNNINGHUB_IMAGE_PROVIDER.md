@@ -1,6 +1,6 @@
 # Phase 9 — RunningHub ImageProvider 与 Generated Asset
 
-Phase 9 只把生图任务接入一个可替换的异步 Provider 合同，不把业务层写死在供应商接口上，也不在未批准时消耗 GPU 预算。
+Phase 9 只把生图任务接入一个可替换的异步 Provider 合同，不把业务层写死在供应商接口上，也不在未批准时消耗 GPU 预算。2026-09-01 更新后，默认提交方式改为 RunningHub 的 GPT-Image-2.0 文生图低价渠道版；旧 ComfyUI 工作流模式继续保留。
 
 ## 已实现闭环
 
@@ -31,6 +31,17 @@ V2 查询 → SUCCEEDED / FAILED
 - 官方费用字段可能出现在 `usage.consumeMoney` 和 `usage.thirdPartyConsumeMoney`；原始 `usage/results` 会保存到 `result_data`，实际费用缺失时按预留额保守记账。
 - 官方没有公开通用提交幂等键、结果 URL 长期有效期或跨区域复用保证；本项目不做这些假设。
 
+## 当前默认模型
+
+- 提交模式：`model_api`
+- 模型身份：`gpt-image-2.0-low-price`
+- 官方接口：`POST /openapi/v2/rhart-image-g-2/text-to-image`
+- 请求比例：`16:9`
+- 请求分辨率：`2k`
+- 官方资料：[`GPT-Image-2.0 文生图低价渠道版`](https://www.runninghub.cn/runninghub-api-doc-cn/api-448183264)
+
+低价渠道版支持请求 1K/2K/4K，但 RunningHub 官方明确说明它不保证精准输出 2K/4K，多数情况下仍可能返回 1K。系统因此只记录“请求 2K”，不会把结果冒充为已验证 2K。若把 `RUNNINGHUB_SUBMIT_MODE` 改成 `workflow`，才重新要求工作流 ID 和 Prompt 节点 ID。
+
 ## API / Worker
 
 - `POST /api/v1/content/drafts/{draft_id}/assets`：登记图片请求，要求当前内容版本和本地请求 ID；未配置 Provider 或版本过期时拒绝。
@@ -47,6 +58,7 @@ Content 主列表不增加按钮墙。图片能力在草稿详情 Drawer 的折�
 ## 验证与事实边界
 
 - 自动测试使用受控 Fake HTTP/Provider，覆盖成功、V2 轮询、完整结果数组、费用字段、限流、未知提交、HTTPS URL、审批、幂等、候选上限和 API 状态。
-- 当前未配置用户授权的 RunningHub Key、工作流和对象存储，因此没有真实 GPU 任务、真实成本或永久素材副本。
-- `result_url` 只是供应商结果线索；在对象存储接入前 `storage_path` 保持为空，不伪装为永久归档。
+- 默认模型回归验证了低价版端点、Bearer Header、`2k`、`16:9` 请求体和旧工作流兼容路径；当前后端总测试数为 164 项。
+- 当前未配置用户授权的 RunningHub Key，因此没有真实 GPT-Image-2.0 任务、真实成本或实际分辨率证据。
+- `result_url` 只是供应商结果线索；Phase 25 已接入本地永久归档，但只有真实下载、校验和写入成功后才填写 `storage_path`。
 - 评分卡、数据表、性能图和文字信息卡继续由 HTML/React/Template Renderer 生成，不调用 AI 生图。

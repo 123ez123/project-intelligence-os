@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -95,6 +96,15 @@ class Settings(BaseSettings):
     image_provider: str = "runninghub"
     runninghub_api_key: str | None = None
     runninghub_base_url: str = "https://www.runninghub.cn"
+    # 默认直接调用 GPT-Image-2.0 低价渠道版；workflow 保留给自定义 ComfyUI 工作流。
+    runninghub_submit_mode: Literal["model_api", "workflow"] = "model_api"
+    runninghub_image_model: Literal["gpt-image-2.0-low-price"] = (
+        "gpt-image-2.0-low-price"
+    )
+    runninghub_aspect_ratio: Literal[
+        "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"
+    ] = "16:9"
+    runninghub_resolution: Literal["1k", "2k", "4k"] = "2k"
     runninghub_workflow_id: str | None = None
     runninghub_prompt_node_id: str | None = None
     runninghub_prompt_field_name: str = "text"

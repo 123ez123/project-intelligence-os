@@ -23,8 +23,6 @@ async def test_image_request_and_approval_are_explicit_and_idempotent(session, o
         app_owner_email=owner.email,
         database_url="sqlite+aiosqlite://",
         runninghub_api_key="test-key",
-        runninghub_workflow_id="workflow-1",
-        runninghub_prompt_node_id="6",
     )
     monkeypatch.setattr(routes, "get_settings", lambda: settings)
 
@@ -62,6 +60,7 @@ async def test_image_request_and_approval_are_explicit_and_idempotent(session, o
             # 模拟供应商成功回传临时签名 URL，确认公共 API 不会把它发给浏览器。
             asset = await session.get(GeneratedAsset, requested.json()["asset"]["id"])
             assert asset is not None
+            assert asset.workflow == "gpt-image-2.0-low-price"
             asset.status = GeneratedAssetStatus.SUCCEEDED
             asset.result_url = "https://cdn.example/image.png?signature=provider-secret"
             await session.commit()

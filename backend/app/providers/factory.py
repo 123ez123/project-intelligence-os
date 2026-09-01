@@ -82,15 +82,20 @@ def create_image_provider(settings: Settings) -> ImageProvider:
         raise ProviderConfigurationError(
             f"Provider '{settings.image_provider}' is not implemented; supported now: runninghub"
         )
-    missing = [
-        name
-        for name, value in (
-            ("RUNNINGHUB_API_KEY", settings.runninghub_api_key),
-            ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
-            ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+    mode = settings.runninghub_submit_mode.strip().lower()
+    if mode not in {"model_api", "workflow"}:
+        raise ProviderConfigurationError(
+            "RUNNINGHUB_SUBMIT_MODE must be model_api or workflow"
         )
-        if not value
-    ]
+    required = [("RUNNINGHUB_API_KEY", settings.runninghub_api_key)]
+    if mode == "workflow":
+        required.extend(
+            [
+                ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
+                ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+            ]
+        )
+    missing = [name for name, value in required if not value]
     if missing:
         raise ProviderConfigurationError(
             f"RunningHub is not configured: {', '.join(missing)}"
@@ -104,6 +109,10 @@ def create_image_provider(settings: Settings) -> ImageProvider:
         estimated_cost_cny=Decimal(str(settings.runninghub_estimated_cost_cny)),
         timeout_seconds=settings.runninghub_request_timeout_seconds,
         poll_max_retries=settings.runninghub_poll_max_retries,
+        submit_mode=mode,
+        image_model=settings.runninghub_image_model,
+        aspect_ratio=settings.runninghub_aspect_ratio,
+        resolution=settings.runninghub_resolution,
     )
 
 

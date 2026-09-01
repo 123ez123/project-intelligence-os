@@ -131,15 +131,21 @@ def _require_image_configuration(settings) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail=f"图片 Provider {settings.image_provider} 尚未实现。",
         )
-    missing = [
-        key
-        for key, value in (
-            ("RUNNINGHUB_API_KEY", settings.runninghub_api_key),
-            ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
-            ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+    mode = settings.runninghub_submit_mode.strip().lower()
+    if mode not in {"model_api", "workflow"}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="RUNNINGHUB_SUBMIT_MODE 必须是 model_api 或 workflow。",
         )
-        if not value
-    ]
+    required = [("RUNNINGHUB_API_KEY", settings.runninghub_api_key)]
+    if mode == "workflow":
+        required.extend(
+            [
+                ("RUNNINGHUB_WORKFLOW_ID", settings.runninghub_workflow_id),
+                ("RUNNINGHUB_PROMPT_NODE_ID", settings.runninghub_prompt_node_id),
+            ]
+        )
+    missing = [key for key, value in required if not value]
     if missing:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1159,7 +1165,11 @@ async def submit_generated_asset_request(
             prompt=payload.prompt,
             request_id=payload.request_id,
             provider=settings.image_provider.lower(),
-            workflow=settings.runninghub_workflow_id,
+            workflow=(
+                settings.runninghub_image_model
+                if settings.runninghub_submit_mode.strip().lower() == "model_api"
+                else settings.runninghub_workflow_id
+            ),
             estimated_cost_cny=Decimal(str(settings.runninghub_estimated_cost_cny)),
             max_retries=0,
         )

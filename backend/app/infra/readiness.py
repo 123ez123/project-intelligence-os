@@ -35,6 +35,18 @@ def collect_readiness(settings: Settings) -> dict[str, Any]:
         and allowed_hosts
     )
     storage_ready = local_storage_ready or remote_storage_ready
+    runninghub_mode = settings.runninghub_submit_mode.strip().lower()
+    runninghub_ready = bool(
+        settings.runninghub_api_key
+        and (
+            runninghub_mode == "model_api"
+            or (
+                runninghub_mode == "workflow"
+                and settings.runninghub_workflow_id
+                and settings.runninghub_prompt_node_id
+            )
+        )
+    )
 
     checks = [
         ReadinessCheck(
@@ -53,23 +65,15 @@ def collect_readiness(settings: Settings) -> dict[str, Any]:
         ),
         ReadinessCheck(
             key="runninghub_configuration",
-            ready=all(
-                (
-                    settings.runninghub_api_key,
-                    settings.runninghub_workflow_id,
-                    settings.runninghub_prompt_node_id,
-                )
-            ),
+            ready=runninghub_ready,
             detail=(
-                "RunningHub Key、工作流和 Prompt 节点映射已设置（值不输出）"
-                if all(
-                    (
-                        settings.runninghub_api_key,
-                        settings.runninghub_workflow_id,
-                        settings.runninghub_prompt_node_id,
-                    )
+                "RunningHub Key 与默认直接模型参数已设置（值不输出）"
+                if runninghub_ready and runninghub_mode == "model_api"
+                else (
+                    "RunningHub Key、工作流和 Prompt 节点映射已设置（值不输出）"
+                    if runninghub_ready
+                    else "RunningHub 提交配置不完整；不发起真实 GPU 请求"
                 )
-                else "缺少 RunningHub Key、工作流或 Prompt 节点映射；不发起真实 GPU 请求"
             ),
         ),
         ReadinessCheck(

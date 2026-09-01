@@ -103,10 +103,17 @@ def collect_deployment_readiness(settings: Settings) -> dict[str, Any]:
         and settings.telegram_webhook_secret
     )
     llm_ready = settings.llm_task_configured("screening")
+    runninghub_mode = settings.runninghub_submit_mode.strip().lower()
     runninghub_ready = bool(
         settings.runninghub_api_key
-        and settings.runninghub_workflow_id
-        and settings.runninghub_prompt_node_id
+        and (
+            runninghub_mode == "model_api"
+            or (
+                runninghub_mode == "workflow"
+                and settings.runninghub_workflow_id
+                and settings.runninghub_prompt_node_id
+            )
+        )
     )
     docker_ready = bool(
         settings.test_sandbox_enabled

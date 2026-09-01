@@ -557,3 +557,11 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 5. Phase 25 通过 162 项后端自动测试、前端 Lint、生产构建和 Python 编译；本地磁盘不是异地备份，尚无真实 RunningHub 图片样本。
 
 下一里程碑为 Phase 26：用户授权后进行 DeepSeek 小额真实试航，并验证 RunningHub → 本地归档 → 安全预览。
+
+## 35. Phase 26 RunningHub Default Model Preflight
+
+1. RunningHub 默认提交模式为直接模型 API，不再要求用户先创建 ComfyUI 工作流；默认模型身份是 `gpt-image-2.0-low-price`。
+2. 文生图固定调用官方低价渠道端点，请求参数为 `aspectRatio=16:9`、`resolution=2k`；API Key 只放 Authorization Header，不进入请求元数据或公共响应。
+3. `workflow` 模式仍受支持，并继续要求工作流 ID、Prompt 节点 ID 和字段映射；两种模式共享提交未知、人工批准、轮询、成本与归档边界。
+4. 官方明确提示低价渠道不保证实际 2K，多数结果可能仍是 1K；系统只能宣称“请求 2K”，真实输出尺寸必须在拿到样本后检查。
+5. 当前后端 164 项自动测试、前端 Lint、生产构建和 Python 编译通过；没有 RunningHub Key，不宣称真实 GPT-Image-2.0、生图质量、分辨率或账单已经验收。

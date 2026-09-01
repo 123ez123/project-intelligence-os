@@ -132,7 +132,7 @@ Content Worker 会生成草稿、单独检查事实与 AI 味，必要时只返�
 
 用户在 Content Drawer 中修改草稿后，系统会新增版本、记录 Diff 和 Learning Event，而不会覆盖 AI 原稿。只有两个不同草稿重复出现同一确定性信号才生成待确认 Suggestion；详见 [`docs/PHASE_8_CONTENT_LEARNING.md`](./docs/PHASE_8_CONTENT_LEARNING.md)。
 
-图片请求在草稿详情的“AI 图片候选”折叠区完成；先保存待批准请求，再由用户明确批准 GPU 任务。异步 Worker 命令为 `image-process-assets --limit 10`，完整边界见 [`docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md`](./docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md)。
+图片请求在草稿详情的“AI 图片候选”折叠区完成；先保存待批准请求，再由用户明确批准 GPU 任务。默认调用 RunningHub GPT-Image-2.0 文生图低价渠道版，请求 `2k`、`16:9`；低价渠道不保证实际返回 2K。异步 Worker 命令为 `image-process-assets --limit 10`，完整边界见 [`docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md`](./docs/PHASE_9_RUNNINGHUB_IMAGE_PROVIDER.md)。
 
 图片成功后，默认通过 `LocalObjectStorageProvider` 写入 `data/generated-assets`；内部路径不下发浏览器，Content Drawer 通过受保护 API 显示安全缩略图。图片目录不会上传 GitHub。完整边界见 [`docs/PHASE_25_LOCAL_ASSET_STORAGE.md`](./docs/PHASE_25_LOCAL_ASSET_STORAGE.md)。未来云端部署仍可切换 S3/R2。
 

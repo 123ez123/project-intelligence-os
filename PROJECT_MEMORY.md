@@ -91,6 +91,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 23 已约束内容流水线只读取当前 owner 的 Research Report、Test Run、Draft 和 Project 关联，并从 Generated Asset 公共响应移除供应商临时 `result_url`。当前后端测试总数为 146 项，前端 Lint 和生产构建通过；安全对象存储读取合同尚未实现，因此图片成功态暂不提供浏览器预览。
 - Phase 24 已增加 DeepSeek Responses API Provider，初筛、研究和写作可以分别选择 `deepseek`；严格 JSON Schema、独立用量/成本身份、缺 Key 或价格安全失败和 OpenAI 回归均已验证。当前后端测试总数为 152 项，前端 Lint 和生产构建通过；尚无用户 DeepSeek Key，因此不宣称真实调用或账单验收。
 - Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。当前后端测试总数为 162 项，前端 Lint 和生产构建通过；尚无真实 RunningHub 图片样本。
+- Phase 26 预配置已把 RunningHub 默认生图切换为 GPT-Image-2.0 文生图低价渠道版，固定请求 2K、16:9；只需 Key 即可使用直接模型 API，旧工作流模式继续保留。当前后端测试总数为 164 项，前端 Lint 和生产构建通过；官方不保证低价渠道实际返回 2K，尚无真实 Key/GPU 样本时不得宣称画质或分辨率已验收。
 
 # 6. Completed
 
@@ -309,3 +310,10 @@ V0.1 明确不做：
 - **决定**：图片 Worker 在对象存储配置完整时可自动归档成功图片；没有配置时保持原有生图状态和行为，并提供独立 `archive-assets` 命令供补偿运行。
 - **决定**：归档成功与归档失败分别计数；归档失败不能覆盖已确认的 `SUCCEEDED` 生图结果，也不能触发生图费用重试。
 - **验证边界**：后端自动测试总数为 137 项；SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建通过。真实 S3/R2、RunningHub、Docker L2 和连续生产运行仍待授权与环境条件。
+
+## 2026-09-01 — RunningHub 默认使用 GPT-Image-2.0 低价渠道版
+
+- **用户决定**：默认模型采用 GPT-Image-2.0 低价版本，请求 2K、16:9。
+- **查证事实**：RunningHub 官方低价渠道文生图端点为 `/openapi/v2/rhart-image-g-2/text-to-image`，支持 `aspectRatio` 和 `resolution` 参数，但明确不保证 2K/4K，且多数情况下可能仍输出 1K。
+- **实现决定**：默认使用 `model_api` 直接模型接口，只要求 RunningHub Key；保留 `workflow` 模式作为可选兼容路径。
+- **验证边界**：只通过受控 HTTP 检查端点、Header 和请求体；真实画质、分辨率、稳定性、成本与归档仍待用户提供 Key 后小额验收。
