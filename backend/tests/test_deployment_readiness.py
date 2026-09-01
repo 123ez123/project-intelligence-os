@@ -32,3 +32,19 @@ def test_default_development_configuration_is_not_deployment_ready():
 
     assert report["status"] == "NOT_READY"
     assert {"production_mode", "postgresql_target", "private_api_token", "https_web_origin"} <= failed_core
+
+
+def test_deployment_readiness_recognizes_deepseek_as_configured_llm():
+    report = collect_deployment_readiness(
+        Settings(
+            _env_file=None,
+            llm_cheap_provider="deepseek",
+            llm_cheap_model="deepseek-test-model",
+            deepseek_api_key="deepseek-test-secret",
+            deepseek_input_cost_cny_per_million=1,
+            deepseek_output_cost_cny_per_million=4,
+        )
+    )
+
+    llm_check = next(item for item in report["checks"] if item["key"] == "llm")
+    assert llm_check["ready"] is True

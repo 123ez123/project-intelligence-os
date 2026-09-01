@@ -83,6 +83,13 @@ class Settings(BaseSettings):
     openai_input_cost_cny_per_million: float = Field(default=0, ge=0)
     openai_output_cost_cny_per_million: float = Field(default=0, ge=0)
 
+    # DeepSeek 通过独立 Provider 身份调用，不能复用或覆盖 OPENAI_API_KEY。
+    # 若不同任务使用不同价位模型，V0.1 应填写最高费率，避免低估预算。
+    deepseek_api_key: str | None = None
+    deepseek_api_base_url: str = "https://api.deepseek.com"
+    deepseek_input_cost_cny_per_million: float = Field(default=0, ge=0)
+    deepseek_output_cost_cny_per_million: float = Field(default=0, ge=0)
+
     # 图片任务默认走 RunningHub，但业务层只依赖 ImageProvider 合同。
     # GPU 自动预算保持 0；estimated_cost 只是提交前的保守预留值，不冒充供应商报价。
     image_provider: str = "runninghub"
@@ -136,6 +143,42 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.app_env.lower() == "development"
+
+    def llm_api_key(self, provider_name: str | None) -> str | None:
+        """按 Provider 返回对应凭据，未知供应商保持未配置。"""
+
+        provider = (provider_name or "").strip().lower()
+        if provider == "openai":
+            return self.openai_api_key
+        if provider == "deepseek":
+            return self.deepseek_api_key
+        return None
+
+    def llm_task_configured(self, task: str) -> bool:
+        """统一判断任务配置，避免 Dashboard 与 Worker 对“已配置”口径不一致。"""
+
+        if task == "screening":
+            provider, model = self.llm_cheap_provider, self.llm_cheap_model
+        elif task == "research":
+            provider, model = self.llm_reasoning_provider, self.llm_reasoning_model
+        elif task == "writing":
+            provider, model = self.llm_writing_provider, self.llm_writing_model
+        else:
+            return False
+        normalized_provider = (provider or "").strip().lower()
+        if normalized_provider == "openai":
+            pricing_ready = (
+                self.openai_input_cost_cny_per_million > 0
+                and self.openai_output_cost_cny_per_million > 0
+            )
+        elif normalized_provider == "deepseek":
+            pricing_ready = (
+                self.deepseek_input_cost_cny_per_million > 0
+                and self.deepseek_output_cost_cny_per_million > 0
+            )
+        else:
+            pricing_ready = False
+        return bool(provider and model and self.llm_api_key(provider) and pricing_ready)
 
     @property
     def reddit_subreddit_list(self) -> tuple[str, ...]:

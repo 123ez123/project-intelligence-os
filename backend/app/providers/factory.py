@@ -2,6 +2,7 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 
 from app.core.config import Settings
+from app.providers.deepseek_responses import DeepSeekResponsesProvider
 from app.providers.interfaces import ImageProvider, LLMProvider
 from app.providers.openai_responses import OpenAIResponsesProvider
 from app.providers.runninghub import RunningHubProvider
@@ -27,15 +28,45 @@ def create_llm_provider(settings: Settings, *, task: str) -> LLMProvider:
 
     if not provider_name or not model:
         raise ProviderConfigurationError(f"LLM provider/model is not configured for {task}")
-    if provider_name.lower() != "openai":
+    normalized_provider = provider_name.lower()
+    if normalized_provider not in {"openai", "deepseek"}:
         raise ProviderConfigurationError(
-            f"Provider '{provider_name}' is not implemented; supported now: openai"
+            f"Provider '{provider_name}' is not implemented; supported now: openai, deepseek"
         )
-    if not settings.openai_api_key:
-        raise ProviderConfigurationError("OPENAI_API_KEY is not configured")
+    api_key = settings.llm_api_key(normalized_provider)
+    if not api_key:
+        raise ProviderConfigurationError(
+            f"{normalized_provider.upper()}_API_KEY is not configured"
+        )
 
+    if normalized_provider == "deepseek":
+        if (
+            settings.deepseek_input_cost_cny_per_million <= 0
+            or settings.deepseek_output_cost_cny_per_million <= 0
+        ):
+            raise ProviderConfigurationError(
+                "DeepSeek input/output cost must be configured; unknown price is not free"
+            )
+        return DeepSeekResponsesProvider(
+            api_key=api_key,
+            model=model,
+            api_base_url=settings.deepseek_api_base_url,
+            input_cost_cny_per_million=Decimal(
+                str(settings.deepseek_input_cost_cny_per_million)
+            ),
+            output_cost_cny_per_million=Decimal(
+                str(settings.deepseek_output_cost_cny_per_million)
+            ),
+        )
+    if (
+        settings.openai_input_cost_cny_per_million <= 0
+        or settings.openai_output_cost_cny_per_million <= 0
+    ):
+        raise ProviderConfigurationError(
+            "OpenAI input/output cost must be configured; unknown price is not free"
+        )
     return OpenAIResponsesProvider(
-        api_key=settings.openai_api_key,
+        api_key=api_key,
         model=model,
         api_base_url=settings.openai_api_base_url,
         input_cost_cny_per_million=Decimal(str(settings.openai_input_cost_cny_per_million)),

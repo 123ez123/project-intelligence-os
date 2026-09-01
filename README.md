@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 23 已完成：内容证据 owner 隔离与供应商临时图片 URL 脱敏已落地。当前仍没有用户授权的真实对象存储、安全图片读取合同、RunningHub GPU 任务或生产归档验收。
+> Phase 24 已完成：DeepSeek 文本 Provider 已接入初筛、研究和写作路由，并保留 OpenAI 可选能力。当前仍没有用户 DeepSeek Key、真实对象存储、安全图片读取合同或 RunningHub GPU 验收。
 
 ## 开始前必读
 
@@ -118,6 +118,8 @@ Persona 工作区会把已确认的长期信息、表达偏好和内容底线持
 
 ## 生成待审核内容草稿
 
+语言模型可选择 OpenAI 或 DeepSeek。项目示例默认路由到 DeepSeek 文本模型；复制 `.env.example` 后，需要填写 `DEEPSEEK_API_KEY`，并按当时官方价格填写人民币/百万 Token 的输入、输出费率。未知价格不会被当成免费，配置不完整时系统会在发起请求前拒绝执行。完整边界见 [`docs/PHASE_24_DEEPSEEK_PROVIDER.md`](./docs/PHASE_24_DEEPSEEK_PROVIDER.md)。
+
 先配置写作 Provider / Model / Key 和当前价格，并确保项目已有 Research Report、已完成 Test Report 和 Persona。然后可以从 Content 页入队，或执行：
 
 ```bash
@@ -186,7 +188,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 23 已让内容输入绑定 owner，并从 Generated Asset 公共响应移除供应商临时 URL；Phase 17–22 已完成归档链路、真实空状态、首页与 Jobs 信任边界。
+- 当前：Phase 24 已接入 DeepSeek Responses API，并通过严格 JSON Schema、用量、成本和错误边界测试；Phase 17–23 已完成归档合同与主要 API 信任边界。
 - 下一步：按授权补真实存储回验、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
 - Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

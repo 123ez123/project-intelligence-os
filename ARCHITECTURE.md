@@ -540,4 +540,12 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 4. 当前没有对象存储安全读取合同，所以成功图片采用无预览的 fail-closed 状态；不能把内部 `storage_path` 或供应商签名 URL 当公开预览地址。
 5. Phase 23 通过 146 项后端自动测试、前端 Lint 和生产构建。
 
-下一里程碑为 Phase 24：具备授权时进行低风险真实对象存储试航并建立安全读取合同；否则继续积累连续运行证据。
+## 33. Phase 24 DeepSeek Provider Boundary
+
+1. 当前 LLM 合同只传文字 instructions、结构化 input_data 和 JSON Schema，不要求视觉能力；图片生成继续由 ImageProvider 负责。
+2. DeepSeek 使用官方 Responses API 兼容层，复用已经验证的重试和解析逻辑，但以独立 `deepseek` 身份记录 Provider、Token 与估算成本。
+3. Provider Router 只允许显式的 `openai` / `deepseek`；Key 必须与所选 Provider 匹配，不能用另一个供应商的 Key 假装配置成功。
+4. 供应商价格不硬编码；不同任务使用不同模型时配置最高费率，继续由请求预留和每日预算提供保守上限。
+5. Phase 24 通过 152 项后端自动测试、前端 Lint、生产构建和 Python 编译；没有真实 DeepSeek Key 时不得宣称外部调用已验收。
+
+下一里程碑为 Phase 25：用户授权后进行 DeepSeek 小额真实试航，并继续低风险对象存储与安全读取合同。

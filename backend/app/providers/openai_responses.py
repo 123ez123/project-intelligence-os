@@ -49,11 +49,15 @@ class OpenAIResponsesProvider:
         output_cost_cny_per_million: Decimal,
         client: httpx.AsyncClient | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        provider_name: str = "openai",
+        provider_label: str = "OpenAI",
     ) -> None:
+        self.provider_name = provider_name
+        self.provider_label = provider_label
         if not api_key.strip():
-            raise ValueError("OpenAI API key is required")
+            raise ValueError(f"{self.provider_label} API key is required")
         if not model.strip():
-            raise ValueError("OpenAI model is required")
+            raise ValueError(f"{self.provider_label} model is required")
 
         self.model = model
         self.input_cost_cny_per_million = input_cost_cny_per_million
@@ -108,7 +112,7 @@ class OpenAIResponsesProvider:
                 )
             except httpx.TransportError as exc:
                 if attempt >= request.max_retries:
-                    raise LLMProviderError("OpenAI transport error") from exc
+                    raise LLMProviderError(f"{self.provider_label} transport error") from exc
                 await self._sleep(0.5 * (2**attempt))
                 continue
 
@@ -119,30 +123,30 @@ class OpenAIResponsesProvider:
             if 500 <= response.status_code < 600:
                 if attempt >= request.max_retries:
                     raise LLMProviderError(
-                        f"OpenAI server error after retries: {response.status_code}"
+                        f"{self.provider_label} server error after retries: {response.status_code}"
                     )
                 await self._sleep(0.5 * (2**attempt))
                 continue
             if response.is_error:
                 raise LLMProviderError(
-                    f"OpenAI request failed with status {response.status_code}"
+                    f"{self.provider_label} request failed with status {response.status_code}"
                 )
             break
 
         if response is None:
-            raise LLMProviderError("OpenAI request failed without a response")
+            raise LLMProviderError(f"{self.provider_label} request failed without a response")
 
         try:
             body = response.json()
         except ValueError as exc:
             raise LLMProviderMalformedResponse(
-                "OpenAI response is not JSON",
-                usage=ProviderUsageResult(provider="openai", model=self.model),
+                f"{self.provider_label} response is not JSON",
+                usage=ProviderUsageResult(provider=self.provider_name, model=self.model),
             ) from exc
         malformed_usage = self._usage_from_body(body)
         if body.get("status") != "completed":
             raise LLMProviderMalformedResponse(
-                f"OpenAI response did not complete: {body.get('status', 'missing')}",
+                f"{self.provider_label} response did not complete: {body.get('status', 'missing')}",
                 usage=malformed_usage,
             )
 
@@ -158,7 +162,7 @@ class OpenAIResponsesProvider:
                 break
         if output_text is None:
             raise LLMProviderMalformedResponse(
-                "OpenAI response has no structured output text",
+                f"{self.provider_label} response has no structured output text",
                 usage=malformed_usage,
             )
 
@@ -166,12 +170,12 @@ class OpenAIResponsesProvider:
             output_data = json.loads(output_text)
         except json.JSONDecodeError as exc:
             raise LLMProviderMalformedResponse(
-                "OpenAI structured output is invalid JSON",
+                f"{self.provider_label} structured output is invalid JSON",
                 usage=malformed_usage,
             ) from exc
         if not isinstance(output_data, dict):
             raise LLMProviderMalformedResponse(
-                "OpenAI structured output must be an object",
+                f"{self.provider_label} structured output must be an object",
                 usage=malformed_usage,
             )
 
@@ -191,7 +195,7 @@ class OpenAIResponsesProvider:
         input_tokens = usage.get("input_tokens")
         output_tokens = usage.get("output_tokens")
         return ProviderUsageResult(
-            provider="openai",
+            provider=self.provider_name,
             model=str(body.get("model") or self.model),
             input_tokens=input_tokens if isinstance(input_tokens, int) else None,
             output_tokens=output_tokens if isinstance(output_tokens, int) else None,
@@ -209,4 +213,4 @@ class OpenAIResponsesProvider:
     def normalize_error(self, error: Exception) -> str:
         if isinstance(error, LLMProviderError):
             return str(error)
-        return "Unexpected OpenAI provider error"
+        return f"Unexpected {self.provider_label} provider error"

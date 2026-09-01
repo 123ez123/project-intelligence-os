@@ -358,9 +358,7 @@ async def get_job(job_id: str, session: AsyncSession = Depends(get_session)) -> 
 async def get_dashboard(session: AsyncSession = Depends(get_session)) -> DashboardResponse:
     settings = get_settings()
     owner = await find_owner_by_email(session, settings.app_owner_email)
-    provider_configured = bool(
-        settings.llm_cheap_provider and settings.llm_cheap_model and settings.openai_api_key
-    )
+    provider_configured = settings.llm_task_configured("screening")
     if owner is None:
         return DashboardResponse(
             data_state="empty",

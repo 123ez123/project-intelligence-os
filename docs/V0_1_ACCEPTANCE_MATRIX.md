@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 23 已完成。内容证据 owner 隔离与供应商临时图片 URL 脱敏已落地；真实 S3/R2 上传、安全读取回验、账单和连续生产运行仍未验收。
+当前实现里程碑：Phase 24 已完成。DeepSeek 文本 Provider 已接入初筛、研究与写作路由；真实 DeepSeek 调用、S3/R2 上传、安全读取回验、账单和连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -17,15 +17,15 @@
 | 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
 | 3 | 同一项目正确去重 | CONTROLLED_VERIFIED | GitHub repo URL 跨 HN/Reddit 合并测试通过，原帖仍作为独立 Source/Mention 保存。 |
 | 4 | 程序规则先过滤 | CONTROLLED_VERIFIED | 规则在持久化/AI 前执行，被过滤 Candidate 和原因仍保存。 |
-| 5 | AI Initial Screening 工作 | CONTROLLED_VERIFIED | strict schema、预算与错误边界已测；缺真实用户 OpenAI Key。 |
-| 6 | 高分项目生成 Research Report | CONTROLLED_VERIFIED | 证据目录和事实分层已测；真实付费研究待授权。 |
+| 5 | AI Initial Screening 工作 | CONTROLLED_VERIFIED | OpenAI/DeepSeek strict schema、预算与错误边界已测；缺真实用户 Provider Key。 |
+| 6 | 高分项目生成 Research Report | CONTROLLED_VERIFIED | DeepSeek 已接入研究路由，证据目录和事实分层已测；真实付费研究待授权。 |
 | 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 和真实数据库读写链路已验收。 |
 | 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
 | 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | BLOCKED_EXTERNAL | 当前主机无 Docker/Podman；不得称为实测。 |
 | 11 | 保存测试日志和证据 | CONTROLLED_VERIFIED | 日志脱敏、Evidence/Artifact/Report 持久化测试通过；真实 L2 样本待 #10。 |
 | 12 | 官方 Claim 与测试结果对照 | CONTROLLED_VERIFIED | Claim Verification 模型与保守 `NOT_TESTED` 边界已测；真实 L2 对照待 #10。 |
-| 13 | 生成小红书草稿 | CONTROLLED_VERIFIED | 证据约束、质量门和 Review Inbox 已测；真实 LLM 草稿待授权。 |
+| 13 | 生成小红书草稿 | CONTROLLED_VERIFIED | DeepSeek 已接入写作路由，证据约束、质量门和 Review Inbox 已测；真实草稿待授权。 |
 | 14 | 生成 X 草稿 | CONTROLLED_VERIFIED | 同上。 |
 | 15 | 内容知道测试可信度 | CONTROLLED_VERIFIED | 内容输入固定 Test Level/Confidence；L1/C 伪“实测”措辞会被确定性拦截。 |
 | 16 | RunningHub 生成封面/头图 | IMPLEMENTED_PENDING_REAL | Provider、批准、提交未知和成本合同已测；供应商临时 URL 不再下发浏览器，安全预览需等待真实对象存储读取合同；仍缺真实 RunningHub Key/工作流/GPU 和 S3/R2 上传回验。 |
@@ -42,4 +42,4 @@
 
 ## 当前结论
 
-实现层面的主闭环已经建立，Phase 12 补上了此前最关键的“无人值守入口”和三来源统一采集，Phase 17/18 补上了图片永久归档的合同与 Worker 后处理，Phase 22/23 收紧了 Jobs、Dashboard、Content 与素材 URL 的数据边界。当前后端自动测试为 146 项，SQLite 升降级、PostgreSQL 离线 DDL 和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：至少 #10 需要真实 Docker，#1 需要连续运行证据，真实 Telegram、LLM、RunningHub 和 S3/R2 对象存储也分别依赖用户授权配置。下一步应先做低风险真实对象存储试航和安全读取合同；没有凭据时继续运行可观测性，不宣称真实上传。
+实现层面的主闭环已经建立，Phase 12 补上了无人值守入口和三来源统一采集，Phase 17/18 补上图片永久归档合同，Phase 22/23 收紧数据边界，Phase 24 增加 DeepSeek 文本 Provider。当前后端自动测试为 152 项，SQLite 升降级、PostgreSQL 离线 DDL和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：真实 DeepSeek、Docker、连续运行、Telegram、RunningHub 和 S3/R2 都依赖用户授权或基础设施。下一步应在用户填入 Key 后进行小额真实调用，再推进对象存储安全读取合同。

@@ -92,11 +92,7 @@ def collect_deployment_readiness(settings: Settings) -> dict[str, Any]:
         and settings.telegram_allowed_chat_id
         and settings.telegram_webhook_secret
     )
-    llm_ready = bool(
-        settings.llm_cheap_provider
-        and settings.llm_cheap_model
-        and settings.openai_api_key
-    )
+    llm_ready = settings.llm_task_configured("screening")
     runninghub_ready = bool(
         settings.runninghub_api_key
         and settings.runninghub_workflow_id
