@@ -23,7 +23,7 @@
 | 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
 | 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | REAL_VERIFIED | Docker 29.7.2、固定 digest 与真实 `anacamilly/UnittestPython` L1→L2 已执行。固定 commit 在无网络最小权限容器中运行，但官方 tests 返回 exit code 1；因此 L2 执行和证据为真实，测试结论是 `FAILED`，绝不写成通过。见 `docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md`。 |
-| 11 | 保存测试日志和证据 | REAL_VERIFIED | Phase 29 真实 L2 在 PostgreSQL 保存 stdout、stderr 与资源采样；容器清理成功。 |
+| 11 | 保存测试日志和证据 | REAL_VERIFIED | Phase 29 真实 L2 在 PostgreSQL 保存 stdout、stderr 与资源采样；容器清理成功。Phase 31 已受控补强运行期多次采样、退出状态和实际 Docker 限制的结构化证据；资源极限真实触发仍待单独验收。 |
 | 12 | 官方 Claim 与测试结果对照 | CONTROLLED_VERIFIED | Claim Verification 模型与保守 `NOT_TESTED` 边界已测；真实 L2 对照待 #10。 |
 | 13 | 生成小红书草稿 | REAL_VERIFIED | SlideOps 小红书草稿经真实 DeepSeek 生成、初检、一次返修和复检，最终 `DRAFT / PASSED`。 |
 | 14 | 生成 X 草稿 | REAL_VERIFIED | DeepSeek 真实 X 写作结构化请求通过 Schema；644 输入 / 230 输出 Token。完整 Review 流水线仍有受控测试。 |

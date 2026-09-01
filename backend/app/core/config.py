@@ -151,6 +151,8 @@ class Settings(BaseSettings):
     test_sandbox_max_files: int = Field(default=120, ge=1, le=1000)
     test_sandbox_max_source_bytes: int = Field(default=2_000_000, ge=1024, le=50_000_000)
     test_sandbox_max_log_characters: int = Field(default=80_000, ge=1000, le=500_000)
+    # 运行期采样只用于证明容器实际观察到的资源使用量；它不改变任何调度周期。
+    test_sandbox_resource_sample_interval_seconds: int = Field(default=2, ge=1, le=30)
     test_l2_auto_cost_limit_cny: float = Field(default=0, ge=0)
 
     @property
