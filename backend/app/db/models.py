@@ -391,6 +391,14 @@ class TelegramUpdate(IdMixin, TimestampMixin, Base):
     error_message: Mapped[str | None] = mapped_column(Text)
 
 
+class TelegramPollingCursor(IdMixin, TimestampMixin, Base):
+    """本地一次性轮询游标；独立于 Scheduler，避免改变其运行合同。"""
+    __tablename__ = "telegram_polling_cursors"
+    __table_args__ = (UniqueConstraint("owner_id", name="uq_telegram_polling_cursors_owner"),)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    next_offset: Mapped[int | None] = mapped_column(BigInteger)
+
+
 class TelegramOutbox(IdMixin, TimestampMixin, Base):
     __tablename__ = "telegram_outbox"
     __table_args__ = (

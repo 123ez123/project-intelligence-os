@@ -115,6 +115,26 @@ class TelegramBotClient:
         if body.get("result") is not True:
             raise TelegramProviderError("Telegram did not confirm webhook setup")
 
+    async def get_webhook_info(self) -> dict[str, Any]:
+        """只读检查；轮询前必须确认没有 webhook，避免双通道竞争。"""
+        body = await self._post("getWebhookInfo", {})
+        result = body.get("result")
+        if not isinstance(result, dict):
+            raise TelegramProviderError("Telegram webhook info is invalid")
+        return result
+
+    async def get_updates(self, *, offset: int | None, timeout_seconds: int, limit: int) -> list[dict[str, Any]]:
+        if not 0 <= timeout_seconds <= 50 or not 1 <= limit <= 100:
+            raise ValueError("Telegram polling bounds are invalid")
+        payload: dict[str, Any] = {"timeout": timeout_seconds, "limit": limit, "allowed_updates": ["message"]}
+        if offset is not None:
+            payload["offset"] = offset
+        body = await self._post("getUpdates", payload)
+        result = body.get("result")
+        if not isinstance(result, list) or not all(isinstance(item, dict) for item in result):
+            raise TelegramProviderError("Telegram updates response is invalid")
+        return result
+
     async def _post(self, method: str, payload: dict[str, Any]) -> dict[str, Any]:
         response: httpx.Response | None = None
         for attempt in range(self.max_retries + 1):

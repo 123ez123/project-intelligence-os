@@ -28,6 +28,7 @@ from app.providers.factory import (
 from app.telegram_bot.digest import ensure_daily_digest
 from app.telegram_bot.dispatcher import dispatch_pending_outbox
 from app.telegram_bot.provider import TelegramBotClient
+from app.telegram_bot.polling import poll_once
 from app.telegram_bot.worker import process_telegram_research_jobs
 from app.test_lab.service import queue_l1_verification
 from app.test_lab.worker import process_l1_jobs
@@ -66,6 +67,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("telegram-digest", help="Queue today's Telegram Top 5 digest")
     telegram_send = commands.add_parser("telegram-send-outbox", help="Send pending Telegram outbox")
     telegram_send.add_argument("--limit", type=int, default=20)
+    telegram_poll = commands.add_parser("telegram-poll-once", help="受限读取一次 Telegram 更新")
+    telegram_poll.add_argument("--limit", type=int, default=10)
     telegram_webhook = commands.add_parser(
         "telegram-set-webhook",
         help="Configure Telegram to call this service's HTTPS webhook",
@@ -400,6 +403,20 @@ async def send_telegram_outbox(limit: int) -> int:
             summary = await dispatch_pending_outbox(session, client=client, limit=limit)
     print(json.dumps(summary.__dict__, ensure_ascii=False))
     return 0 if summary.failed == 0 else 1
+
+
+async def poll_telegram_once(limit: int) -> int:
+    settings = get_settings()
+    if not settings.telegram_bot_token or not settings.telegram_allowed_chat_id:
+        raise ProviderConfigurationError("Telegram polling is not configured")
+    if not 1 <= limit <= 100:
+        raise ValueError("--limit must be between 1 and 100")
+    owner = await _ensure_owner(settings.app_owner_email, settings.app_owner_display_name)
+    async with TelegramBotClient(token=settings.telegram_bot_token, api_base_url=settings.telegram_api_base_url, timeout_seconds=settings.telegram_request_timeout_seconds, max_retries=settings.telegram_max_retries) as client:
+        async with SessionFactory() as session:
+            summary = await poll_once(session, owner_id=owner.id, owner_email=owner.email, owner_display_name=owner.display_name, chat_id=settings.telegram_allowed_chat_id, client=client, daily_budget_cny=Decimal(str(settings.daily_ai_budget_cny)), research_reserve_cny=Decimal(str(settings.research_request_reserve_cny)), limit=limit)
+    print(json.dumps(summary.__dict__, ensure_ascii=False))
+    return 0
 
 
 async def set_telegram_webhook(url: str) -> int:
@@ -770,6 +787,8 @@ async def async_main() -> int:
         return await queue_telegram_digest()
     if args.command == "telegram-send-outbox":
         return await send_telegram_outbox(args.limit)
+    if args.command == "telegram-poll-once":
+        return await poll_telegram_once(args.limit)
     if args.command == "telegram-set-webhook":
         return await set_telegram_webhook(args.url)
     if args.command == "telegram-process-research":
