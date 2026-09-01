@@ -368,3 +368,11 @@ V0.1 明确不做：
 - **修复决定**：素材下载除 owner、成功状态和完整性字段外，必须验证素材版本仍是该草稿的当前版本；用户编辑产生新版本后，旧素材安全返回 404，不能在审核箱混用。
 - **安全验证**：非 owner、篡改逻辑路径、篡改 SHA-256、旧版本素材均返回 404；公共元数据和 API 继续不暴露临时 URL、逻辑路径或绝对路径。
 - **边界**：本阶段未新建或重试任何 RunningHub 任务，未发布内容，也没有触碰 Phase 30；受控浏览器的前端开发进程被环境回收，无法完成可视 UI 截图，不能把该限制误报为素材/API 失败。详细记录见 `docs/PHASE_35_REVIEW_ASSET_LINKAGE_ACCEPTANCE.md`。
+# Phase 40：安全本机运行器（2026-09-02）
+
+- 已实现 `local-stack start|status|doctor|stop`，用于一键启动和安全停止当前 Worktree 的本机 Web/API。
+- 真实 PostgreSQL、API 8040、Web 3040 闭环通过；停止后无端口、受管进程或状态文件残留。
+- 进程停止前必须匹配 wrapper 类型、marker 与 Worktree 摘要；陈旧状态/PID 复用会拒绝操作。
+- `doctor` 只输出布尔值，不泄露数据库 URL、Secret、PID、marker 或绝对路径。
+- M1 macOS 下 vinext 可能监听 IPv6 loopback 且首次预热较慢；健康检查已受控兼容 IPv4/IPv6 回环。
+- 后端 `180 passed`，前端 Lint 与生产构建通过。完整证据见 `docs/PHASE_40_LOCAL_RUNTIME_ACCEPTANCE.md`。

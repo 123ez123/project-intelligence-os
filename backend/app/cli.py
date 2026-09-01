@@ -787,7 +787,7 @@ async def async_main() -> int:
             return 0
         if args.action == "start":
             start_all(worktree=os.getcwd())
-            print("本地服务已启动：http://127.0.0.1:3040")
+            print("本地服务已启动：http://localhost:3040")
             return 0
         if args.action == "doctor":
             checks = local_stack_doctor()

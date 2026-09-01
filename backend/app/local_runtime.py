@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json, os, signal, subprocess, hashlib
 import socket, time
+from urllib.parse import unquote, urlparse
 from urllib.request import urlopen
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -89,10 +90,24 @@ def clear_record() -> None:
 
 def doctor() -> dict[str, bool]:
     """只读、本地布尔检查；不连接 Provider 或读取配置值。"""
-    database_configured = bool(os.environ.get("DATABASE_URL"))
+    database_url = os.environ.get("DATABASE_URL", "")
+    database_configured = bool(database_url)
     database_reachable = False
     if database_configured:
-        database_reachable = subprocess.run(["psql", "-c", "SELECT 1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+        # 不把可能含密码的数据库 URL 放进 argv；只给 psql 子进程传 PG* 环境。
+        parsed = urlparse(database_url.replace("postgresql+asyncpg://", "postgresql://", 1))
+        database_env = os.environ.copy()
+        if parsed.hostname:
+            database_env["PGHOST"] = parsed.hostname
+        if parsed.port:
+            database_env["PGPORT"] = str(parsed.port)
+        if parsed.username:
+            database_env["PGUSER"] = unquote(parsed.username)
+        if parsed.password:
+            database_env["PGPASSWORD"] = unquote(parsed.password)
+        if parsed.path.strip("/"):
+            database_env["PGDATABASE"] = unquote(parsed.path.strip("/"))
+        database_reachable = subprocess.run(["psql", "-c", "SELECT 1"], env=database_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
     schema_at_head = database_configured and subprocess.run(["uv", "run", "--project", "backend", "alembic", "-c", "backend/alembic.ini", "check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
     phase30_running = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.projectintelligence.phase30.discovery"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
     record = load_record()
@@ -118,10 +133,16 @@ def start_api(*, worktree: str, port: int = 8040) -> ProcessRecord:
 
 def wait_for_health(port: int, *, path: str = "/health", attempts: int = 20) -> bool:
     for _ in range(attempts):
-        try:
-            with urlopen(f"http://127.0.0.1:{port}{path}", timeout=0.3) as response:
-                if response.status == 200: return True
-        except OSError: time.sleep(0.15)
+        # vinext 在 macOS 上即使收到 127.0.0.1，也可能只监听 IPv6 loopback。
+        # 两个地址都属于本机回环；绝不探测局域网或公网地址。
+        for host in ("127.0.0.1", "[::1]"):
+            try:
+                with urlopen(f"http://{host}:{port}{path}", timeout=0.3) as response:
+                    if response.status == 200:
+                        return True
+            except OSError:
+                continue
+        time.sleep(0.15)
     return False
 
 def start_web(*, worktree: str, port: int = 3040) -> ProcessRecord:
@@ -131,7 +152,9 @@ def start_web(*, worktree: str, port: int = 3040) -> ProcessRecord:
     argv = ["uv", "run", "--project", "backend", "python", "-m", "app.local_runtime_child", "web", "--marker", marker, "--worktree-id", identity, "--port", str(port)]
     process = subprocess.Popen(argv, cwd=worktree, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     record = ProcessRecord(process.pid, marker, identity, "pending")
-    if not wait_for_health(port, path="/"):
+    # vinext 首次启动需要预热 Workers 运行时，M1 本机实测可能超过 3 秒。
+    # 这里只延长健康等待，不放宽端口、进程身份或停止边界。
+    if not wait_for_health(port, path="/", attempts=100):
         process.terminate(); process.wait(timeout=3); raise RuntimeError("Local Web health check failed")
     return record
 
