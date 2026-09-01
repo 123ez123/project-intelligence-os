@@ -51,6 +51,8 @@ function runConclusionLabel(run: TestRunItem): string {
   if (run.test_level === 'L2') {
     if (run.status === 'FAILED') return 'L2 失败';
     if (run.status === 'RUNNING') return 'L2 运行中';
+    if (run.official_test_result === 'FAILED') return 'L2 已执行 · 官方测试失败';
+    if (run.official_test_result === 'PASSED') return 'L2 已执行 · 官方测试通过';
     return 'L2 实测完成';
   }
   return decisionLabels[run.security_decision ?? ''] ?? '待判断';

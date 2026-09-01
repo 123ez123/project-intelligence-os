@@ -44,4 +44,11 @@
 
 该项目的官方测试退出码为 1，`official_test_result=FAILED`。这是真实测试结果，不是沙箱失败；系统 Job 只表示执行流程完成，Test Run 和 Dashboard/Test Lab 必须继续显示官方测试失败。没有 Research Claim，因此写入 0 条 Claim Verification，更没有把失败写成通过。
 
+## 真实本机 UI 回验
+
+- 使用 Codex 内置浏览器访问只监听本机的 `http://localhost:3019`；前端经本机 `127.0.0.1:8019` 代理读取同一 PostgreSQL Phase 29 owner 数据。
+- Dashboard 不显示“测试通过”；Test Lab 首层明确显示 `L2 已执行 · 官方测试失败`、B 级、30 分。Drawer 显示 L2/B 级证据、官方测试 `FAILED`、耗时 `1.271s`、得分 30 与无网络/只读/非 root 的边界。
+- 运行日志和 Claim 核对保持折叠，符合 **Complex system, simple surface**。公开 Test Lab API 和页面回验未发现 GitHub Token、`DATABASE_URL` 或绝对路径。
+- 截图只作为本次本机验收会话证据，不纳入 Git。
+
 结论：Phase 29 已完成“真实 Docker L2 受控执行、证据落 PostgreSQL、失败结果不伪装通过”的最小验收。首次 GitHub 限流与日志驱动配置失败记录仍保留，说明失败路径不会绕过安全边界。超时、内存、进程和超输出的 Docker 参数及拒绝路径已由受控测试验证；本轮为遵守“只选择一个真实项目”限制，没有额外运行刻意耗尽资源的项目代码，因此这些资源极限的真实触发仍需后续专门授权验收。

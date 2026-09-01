@@ -121,6 +121,7 @@ export type TestRunItem = {
   requires_approval: boolean;
   source_commit_sha: string | null;
   completed_at: string | null;
+  official_test_result: string | null;
 };
 
 export type TestLabData = {

@@ -237,6 +237,8 @@ class TestRunListItem(BaseModel):
     requires_approval: bool
     source_commit_sha: str | None
     completed_at: datetime | None
+    # 首层只公开官方测试的受控结论，避免把 L2 Worker 已收敛误读为测试通过。
+    official_test_result: str | None
 
 
 class TestLabResponse(BaseModel):

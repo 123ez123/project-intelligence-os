@@ -742,6 +742,12 @@ def _test_run_item(run: TestRun, project_title: str) -> TestRunListItem:
         requires_approval=run.requires_approval,
         source_commit_sha=run.source_commit_sha,
         completed_at=run.completed_at,
+        official_test_result=(
+            str(run.runtime_report.get("official_test_result"))
+            if isinstance(run.runtime_report, dict)
+            and run.runtime_report.get("official_test_result") is not None
+            else None
+        ),
     )
 
 
