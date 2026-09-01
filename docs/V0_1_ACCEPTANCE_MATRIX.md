@@ -20,7 +20,7 @@
 | 5 | AI Initial Screening 工作 | REAL_VERIFIED | `deepseek-v4-flash` 真实闭环初筛返回严格 Schema；2,067 输入 / 129 输出 Token，决策 `WATCH`。 |
 | 6 | 高分项目生成 Research Report | REAL_VERIFIED | 按本次“证据最完整+相关度最高”规则唯一选中 SlideOps；DeepSeek 真实研究 6,586/1,830 Token，保存 11 条分层证据。 |
 | 7 | 用户收藏项目 | REAL_VERIFIED | Project action API 已在真实 PostgreSQL 上把 owner A 项目更新为 `SAVED`，随后 Detail/Dashboard 读回成功；owner B 项目对 owner A 返回 404。 |
-| 8 | Telegram 收到 Top 5 | IMPLEMENTED_PENDING_REAL | Digest/Outbox 幂等已测；缺真实 Bot Token、chat id 和公网 webhook。 |
+| 8 | Telegram 收到 Top 5 | PARTIALLY_REAL_VERIFIED | 真实 Digest 出站已验证；本地轮询真实 HELP 入站/回包已验证，webhook 与 /status 仍待验收。 |
 | 9 | Telegram 发送 GitHub URL 直接研究 | IMPLEMENTED_PENDING_REAL | 本地 webhook 重复投递与公开 GitHub URL 入库已验收；未向真实 Telegram 发送。 |
 | 10 | 一个安全小型项目完成 L2 Docker Sandbox Test | REAL_VERIFIED | Docker 29.7.2、固定 digest 与真实 `anacamilly/UnittestPython` L1→L2 已执行。固定 commit 在无网络最小权限容器中运行，但官方 tests 返回 exit code 1；因此 L2 执行和证据为真实，测试结论是 `FAILED`，绝不写成通过。见 `docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md`。 |
 | 11 | 保存测试日志和证据 | REAL_VERIFIED | Phase 29 真实 L2 在 PostgreSQL 保存 stdout、stderr 与资源采样；容器清理成功。Phase 31 已受控补强运行期多次采样、退出状态和实际 Docker 限制的结构化证据；资源极限真实触发仍待单独验收。 |
