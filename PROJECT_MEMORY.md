@@ -92,6 +92,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 24 已增加 DeepSeek Responses API Provider，初筛、研究和写作可以分别选择 `deepseek`；严格 JSON Schema、独立用量/成本身份、缺 Key 或价格安全失败和 OpenAI 回归均已验证。当前后端测试总数为 152 项，前端 Lint 和生产构建通过；尚无用户 DeepSeek Key，因此不宣称真实调用或账单验收。
 - Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。当前后端测试总数为 162 项，前端 Lint 和生产构建通过；尚无真实 RunningHub 图片样本。
 - Phase 26 预配置已把 RunningHub 默认生图切换为 GPT-Image-2.0 文生图低价渠道版，固定请求 2K、16:9；只需 Key 即可使用直接模型 API，旧工作流模式继续保留。当前后端测试总数为 164 项，前端 Lint 和生产构建通过；官方不保证低价渠道实际返回 2K，尚无真实 Key/GPU 样本时不得宣称画质或分辨率已验收。
+- 用户指定 DeepSeek 的初筛、研究和写作默认统一使用 `deepseek-v4-flash`；本地 Key 已配置但未经真实付费调用验证，不能宣称外部调用已验收。
 
 # 6. Completed
 
