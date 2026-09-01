@@ -34,8 +34,9 @@ DEEPSEEK_OUTPUT_COST_CNY_PER_MILLION=0
 - 原 OpenAI Provider 回归保持通过。
 - 后端全量 152 项测试、前端 Lint、生产构建和 Python 编译通过。
 
-## 尚未验证
+## Phase 26 真实验证
 
-- 用户尚未填写 DeepSeek API Key，所以没有真实付费请求、真实响应质量或账单对账证据。
-- 具体模型名和价格必须在填写 Key 时按 DeepSeek 当时的官方控制台/文档确认。
+- `deepseek-v4-flash` 已分别完成一次初筛、研究和写作结构化请求，Schema 均通过；可确认 Token 和高峰保守费用见 [`PHASE_26_REAL_PILOT.md`](./PHASE_26_REAL_PILOT.md)。
+- 首次默认思考请求曾返回 `incomplete`，因此请求合同增加可选 `reasoning_effort`；低成本结构化打点显式使用 `none`，未设置时仍保持供应商默认行为。
+- 价格已按执行时官方高峰价格配置，但 API 估算不等于供应商账单实扣；缓存和首次 incomplete 的精确费用仍需控制台对账。
 - 当前语言模型链路是纯文本；图片质检属于未来独立的视觉 Provider，不应增加每次文字任务的成本。

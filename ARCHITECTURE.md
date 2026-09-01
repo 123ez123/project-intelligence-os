@@ -439,7 +439,7 @@ Phase 14 已增加单用户访问边界：生产 `/api/v1/*` 必须带 Bearer，
 3. 本地数据库通过 request/approval 唯一键和原子状态更新阻止重复提交；未知结果进入 `SUBMIT_UNKNOWN`，不会自动重试。
 4. `generated_assets` 固定关联具体内容版本；每个版本最多 2 次尝试，取消也计入上限。
 5. 结果 URL、完整 `results/usage` 元数据和保守成本会保存；未接对象存储时 `storage_path` 为空。
-6. 已通过 97 项后端测试、前端 Lint / 生产构建和迁移检查；真实 RunningHub Key、工作流、GPU 任务、供应商账单、对象存储和真实 PostgreSQL 仍未验收。
+6. Phase 9 当时只完成受控实现；Phase 26 已补一张真实 RunningHub 与本地存储样本，真实 PostgreSQL 和连续运行仍未验收。
 
 ## 19. Phase 10 Implemented Boundary
 
@@ -546,7 +546,7 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 2. DeepSeek 使用官方 Responses API 兼容层，复用已经验证的重试和解析逻辑，但以独立 `deepseek` 身份记录 Provider、Token 与估算成本。
 3. Provider Router 只允许显式的 `openai` / `deepseek`；Key 必须与所选 Provider 匹配，不能用另一个供应商的 Key 假装配置成功。
 4. 供应商价格不硬编码；不同任务使用不同模型时配置最高费率，继续由请求预留和每日预算提供保守上限。
-5. Phase 24 通过 152 项后端自动测试、前端 Lint、生产构建和 Python 编译；没有真实 DeepSeek Key 时不得宣称外部调用已验收。
+5. Phase 26 已用真实 `deepseek-v4-flash` 分别完成初筛、研究和写作结构化打点；请求合同支持可选 `reasoning_effort`，低成本任务可显式关闭默认思考，未设置时保持供应商默认。Token、费用与首次 incomplete 边界见 `docs/PHASE_26_REAL_PILOT.md`。
 
 ## 34. Phase 25 Local Asset Storage Boundary
 
@@ -554,9 +554,9 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 2. 文件以内容摘要确定身份，写入使用临时文件、同步落盘与原子替换；读取重新检查最大字节数和 SHA-256。
 3. 路径解析拒绝绝对路径、父目录、反斜线和根目录逃逸；内部路径不进入公共响应。
 4. 图片内容只通过 owner 隔离 API 返回，响应为私有且禁止 MIME 嗅探；供应商临时 URL 继续留在后端归档链路。
-5. Phase 25 通过 162 项后端自动测试、前端 Lint、生产构建和 Python 编译；本地磁盘不是异地备份，尚无真实 RunningHub 图片样本。
+5. Phase 26 已用一张真实 RunningHub PNG 验证下载、SHA-256、本地原子存储与 owner 隔离预览；本地磁盘仍不是异地备份。
 
-下一里程碑为 Phase 26：用户授权后进行 DeepSeek 小额真实试航，并验证 RunningHub → 本地归档 → 安全预览。
+Phase 26 真实小额试航已完成；下一重点是真实 PostgreSQL、Docker L2 与 3–7 天连续运行证据。
 
 ## 35. Phase 26 RunningHub Default Model Preflight
 
@@ -565,4 +565,4 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 3. 文生图固定调用官方低价渠道端点，请求参数为 `aspectRatio=16:9`、`resolution=2k`；API Key 只放 Authorization Header，不进入请求元数据或公共响应。
 4. `workflow` 模式仍受支持，并继续要求工作流 ID、Prompt 节点 ID 和字段映射；两种模式共享提交未知、人工批准、轮询、成本与归档边界。
 5. 官方明确提示低价渠道不保证实际 2K，多数结果可能仍是 1K；系统只能宣称“请求 2K”，真实输出尺寸必须在拿到样本后检查。
-6. 当前后端 164 项自动测试通过，本机已配置 RunningHub 海外版 Key；尚未发起付费任务，因此不宣称真实 GPT-Image-2.0、生图质量、分辨率或账单已经验收。
+6. Phase 26 唯一提交一张真实 GPT-Image-2.0 低价渠道图片：RunningHub 返回费用 ¥0.0150，实际 PNG 为 `2048 × 1152`，并完成本地归档和安全预览。该样本不构成长期 2K 或稳定性保证。

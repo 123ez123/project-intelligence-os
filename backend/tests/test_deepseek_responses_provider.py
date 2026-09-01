@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from decimal import Decimal
 
 import httpx
@@ -76,6 +77,49 @@ async def test_deepseek_uses_responses_json_schema_and_own_usage_identity():
     assert response.usage.provider == "deepseek"
     assert response.usage.model == "deepseek-test-model"
     assert response.usage.estimated_cost_cny == Decimal("0.003")
+
+
+@pytest.mark.asyncio
+async def test_deepseek_can_disable_default_thinking_for_low_cost_structured_task():
+    seen: httpx.Request | None = None
+
+    def handler(incoming: httpx.Request) -> httpx.Response:
+        nonlocal seen
+        seen = incoming
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_deepseek_no_reasoning",
+                "status": "completed",
+                "model": "deepseek-test-model",
+                "output": [
+                    {
+                        "type": "message",
+                        "content": [
+                            {"type": "output_text", "text": json.dumps({"answer": "ok"})}
+                        ],
+                    }
+                ],
+                "usage": {"input_tokens": 100, "output_tokens": 20},
+            },
+        )
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(handler), base_url="https://api.deepseek.test"
+    ) as client:
+        provider = DeepSeekResponsesProvider(
+            api_key="deepseek-test-secret",
+            model="deepseek-test-model",
+            api_base_url="https://api.deepseek.test",
+            input_cost_cny_per_million=Decimal("1"),
+            output_cost_cny_per_million=Decimal("4"),
+            client=client,
+        )
+        await provider.request(replace(_request(), reasoning_effort="none"))
+
+    assert seen is not None
+    payload = json.loads(seen.content)
+    assert payload["reasoning"] == {"effort": "none"}
 
 
 def test_factory_selects_deepseek_per_task_without_openai_key():

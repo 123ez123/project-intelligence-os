@@ -96,6 +96,8 @@ class OpenAIResponsesProvider:
             "max_output_tokens": request.max_output_tokens,
             "store": False,
         }
+        if request.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": request.reasoning_effort}
 
         headers = dict(self._headers)
         if request.client_request_id:

@@ -24,6 +24,9 @@ class LLMRequest:
     max_output_tokens: int
     timeout_seconds: int
     max_retries: int
+    # DeepSeek Responses 默认开启高强度思考；低成本结构化任务可显式设为 none，
+    # 避免推理 Token 把最终 JSON 挤出 max_output_tokens。None 保持供应商默认行为。
+    reasoning_effort: str | None = None
     # 供应商侧请求追踪键；用于对账和支持排查，不宣称具有去重计费语义。
     client_request_id: str | None = None
 

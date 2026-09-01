@@ -2,7 +2,7 @@
 
 一个长期自动运行的 **AI 项目情报 + 深度研究 + 安全实测 + 私人知识库 + Persona 内容生产系统**。
 
-> Phase 25 已完成：DeepSeek 文本 Provider、本地图片永久存储和 owner 隔离安全预览均已接入。本机已配置 DeepSeek Key 和 RunningHub 海外版 Key，但尚未做真实付费调用验收。
+> Phase 26 小额真实试航已完成：DeepSeek 初筛、研究、写作各一次成功，RunningHub 海外版生成一张图片并完成本地归档、实际像素检查和 owner 隔离安全预览。完整证据见 [`docs/PHASE_26_REAL_PILOT.md`](./docs/PHASE_26_REAL_PILOT.md)。
 
 ## 开始前必读
 
@@ -44,7 +44,7 @@
 - 结果状态、完整结果数组、费用元数据和未知提交状态均可追踪；评分卡和数据卡仍由 HTML/React 生成。
 - Generated Asset 详情现在同时记录永久副本路径、归档尝试/失败信息、内容 SHA-256、MIME 类型和大小；临时 `result_url` 不会被冒充为永久证据。
 
-还不可用：当前主机的真实 Docker L2 执行、真实 LLM 内容生成验收、真实用户编辑样本、真实 RunningHub GPU 任务、真实 S3/R2 云存储上传/回验、未配置 OAuth 的 Reddit 真实采集、3–7 天 Scheduler 连续运行证据、外部依赖自动安装、浏览器 Demo 截图、L3 敏感测试和自动发布。本地图片永久存储已经可用。
+还不可用：当前主机的真实 Docker L2 执行、真实用户编辑样本、真实 S3/R2 云存储上传/回验、未配置 OAuth 的 Reddit 真实采集、3–7 天 Scheduler 连续运行证据、外部依赖自动安装、L3 敏感测试和自动发布。DeepSeek 与 RunningHub 已完成一次小额样本验收，不代表连续生产稳定性或供应商长期分辨率保证。
 
 ## 环境需求
 
@@ -188,7 +188,7 @@ ARCHITECTURE.md        系统架构与边界
 
 ## 当前阶段与下一步
 
-- 当前：Phase 25 已实现本地图片永久存储、完整性回验和安全预览；Phase 24 已接入 DeepSeek Responses API。
-- 下一步：按授权补真实存储回验、Reddit、PostgreSQL、Docker L2、RunningHub 和 LLM 验收；继续保留人工 Ready / Publish 边界。
-- Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前发现 `psql` 客户端和本机 PostgreSQL 监听，但目标 role/database 不存在，且未发现 Docker、RunningHub 配置或对象存储，因此不会发起真实调用。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
+- 当前：Phase 26 已完成一次 DeepSeek 三任务与 RunningHub 单图真实小额试航，本地归档、安全预览和实际 `2048 × 1152` 像素已回验。
+- 下一步：补真实 PostgreSQL、Docker L2、Reddit、Telegram 和 3–7 天连续运行证据；继续保留人工 Ready / Publish 边界。
+- Phase 11 预检：`uv run --project backend python -m app.cli phase11-readiness`；当前 RunningHub 与本地对象存储已配置，仍因目标 PostgreSQL role/database 不可用且没有 Docker 而整体 `NOT_READY`。详见 [`docs/PHASE_11_INFRASTRUCTURE_READINESS.md`](./docs/PHASE_11_INFRASTRUCTURE_READINESS.md)。
 - 完整路线与禁止范围以 [`PROJECT_MEMORY.md`](./PROJECT_MEMORY.md) 为准。

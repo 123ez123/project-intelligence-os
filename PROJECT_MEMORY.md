@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 25（本地图片永久存储与 owner 隔离安全预览已完成；Provider Key 已本机配置，真实付费调用仍待授权验收）**
+**当前实现里程碑：Phase 26（DeepSeek 三任务与 RunningHub 单图真实小额试航已完成；本地归档、实际像素和 owner 隔离安全预览已回验）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。本机已配置 DeepSeek 和 RunningHub 海外版 Key，但当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 Docker L2 或 3–7 天连续运行证据；下一重点是经用户授权后进行 DeepSeek 小额试航和 RunningHub → 本地归档真实试航。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 26 已取得真实 DeepSeek 初筛/研究/写作样本和一张 RunningHub 海外版图片样本，并验证本地归档、安全预览与 `2048 × 1152` 实际像素；当前仍没有用户真实编辑、真实 Docker L2、真实业务 PostgreSQL 或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -89,10 +89,10 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 21 已在 Dashboard 查询阶段排除 `IGNORED` / `REJECTED` 项目，避免用户明确否定的项目重新进入“今天最值得看”。
 - Phase 22 已让通用 Jobs API 在写入和读取时绑定配置 owner，跨 owner 幂等冲突不返回既有任务；Dashboard 最近任务摘要不再返回原始 Provider result 或临时签名 URL。当前后端测试总数为 145 项，前端 Lint 和生产构建通过。
 - Phase 23 已约束内容流水线只读取当前 owner 的 Research Report、Test Run、Draft 和 Project 关联，并从 Generated Asset 公共响应移除供应商临时 `result_url`。当前后端测试总数为 146 项，前端 Lint 和生产构建通过；安全对象存储读取合同尚未实现，因此图片成功态暂不提供浏览器预览。
-- Phase 24 已增加 DeepSeek Responses API Provider，初筛、研究和写作可以分别选择 `deepseek`；严格 JSON Schema、独立用量/成本身份、缺 Key 或价格安全失败和 OpenAI 回归均已验证。当前后端测试总数为 152 项，前端 Lint 和生产构建通过；尚无用户 DeepSeek Key，因此不宣称真实调用或账单验收。
-- Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。当前后端测试总数为 162 项，前端 Lint 和生产构建通过；尚无真实 RunningHub 图片样本。
-- Phase 26 预配置已把 RunningHub 默认生图切换为 GPT-Image-2.0 文生图低价渠道版，固定请求 2K、16:9；只需 Key 即可使用直接模型 API，旧工作流模式继续保留。当前后端测试总数为 164 项，前端 Lint 和生产构建通过；官方不保证低价渠道实际返回 2K，尚无真实 Key/GPU 样本时不得宣称画质或分辨率已验收。
-- 用户指定 DeepSeek 的初筛、研究和写作默认统一使用 `deepseek-v4-flash`；本地 Key 已配置但未经真实付费调用验证，不能宣称外部调用已验收。
+- Phase 24 已增加 DeepSeek Responses API Provider，初筛、研究和写作可以分别选择 `deepseek`；严格 JSON Schema、独立用量/成本身份、缺 Key 或价格安全失败和 OpenAI 回归均已验证。Phase 26 已补三类真实小额样本，但精确账单仍只以供应商后台为准。
+- Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。Phase 26 已补一张真实 RunningHub 本地归档与安全预览样本。
+- Phase 26 已真实调用 `deepseek-v4-flash`：初筛 584/125、研究 1071/771、写作 644/230 输入/输出 Token，三次 Schema 均通过，高峰保守费用合计 ¥0.017031。首次默认思考初筛曾返回 `incomplete` 且 usage 未保留，按 ¥0.25 预留上限保守计入；后续经用户再次授权显式关闭思考并成功，不能把未知费用冒充精确账单。
+- RunningHub 海外版唯一提交一张 GPT-Image-2.0 低价渠道图片，请求 2K、16:9；供应商返回费用 ¥0.0150，真实文件为 PNG `2048 × 1152`、2,479,675 字节。结果域名已精确加入本机白名单，图片已本地归档并通过 owner 隔离 API 返回 200；一个样本不代表供应商以后保证 2K。
 
 # 6. Completed
 
@@ -148,19 +148,19 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - 当前没有真实用户草稿修改；Phase 8 的 Version / Diff / Learning / Suggestion 只经过受控测试数据，不得宣称已学会真实用户偏好。
 - Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
-- 当前没有真实 RunningHub Key、工作流或 GPU 任务；Phase 9 仅使用受控 Fake HTTP/Provider 验证，不宣称真实生图或真实成本已验收。Phase 25 已提供本地永久存储，但尚无真实 RunningHub 图片样本。
+- RunningHub 已完成一张真实图片与本地归档样本，但尚无多次稳定性、失败率或供应商长期分辨率证据；不得从单个 `2048 × 1152` 样本推导低价渠道稳定保证 2K。
 - Phase 17/18 的云对象存储路径只完成合同、租约、CLI 和受控 Worker 验证；Phase 25 已让本地运行无需 S3/R2。不能把临时 `result_url` 当成永久证据，也不得宣称真实 S3/R2 上传已完成。
 - 图片归档虽然可由 `image-process-assets` 可选触发，也可由 `archive-assets` 独立补偿，但它是生图成功后的后处理；归档失败只进入归档错误/计数，不覆盖 `GeneratedAssetStatus.SUCCEEDED`。
 
 # 8. Next Milestone
 
-**Phase 26：DeepSeek 真实小额试航 / RunningHub 本地归档试航**
+**Phase 26 已完成；下一重点是真实基础设施与连续运行证据**
 
-1. 用户填写 DeepSeek Key、模型和当前价格后，先分别执行一次初筛、研究和写作小额请求，核对 Schema、Token、成本与事实边界。
-2. 用户填写 RunningHub Key、工作流和真实结果域名后，执行一次人工批准的小额生图，将结果归档到本地目录并验证安全预览。
-3. 真实 Docker L2、PostgreSQL、RunningHub、Telegram 和 3–7 天连续运行仍按各自授权和环境条件单独验收。
+1. 在真实业务 PostgreSQL 可用后回验迁移与同一套 owner 隔离查询，不把独立 SQLite 试航库冒充生产数据库。
+2. 在 Docker/Podman 条件具备后完成一个安全小型开源项目的 L2；Telegram、Reddit 和 3–7 天 Scheduler 继续按各自授权验收。
+3. DeepSeek / RunningHub 后续调用继续受每日 ¥10、明确批准、幂等和未知提交停止规则约束；单次试航不等于连续生产稳定性。
 
-26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 17–25 细节见对应阶段文档。下一步在用户提供相应 Key 后推进 DeepSeek 小额真实试航和 RunningHub 本地归档试航；没有凭据时继续可观测性运行。
+26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 26 真实证据见 `docs/PHASE_26_REAL_PILOT.md`。
 
 # 9. Future Roadmap
 
@@ -325,4 +325,13 @@ V0.1 明确不做：
 - **查证事实**：RunningHub 海外版官方 GPT-Image-2.0 接口示例使用 `https://www.runninghub.ai/openapi/v2/rhart-image-g-2/text-to-image`。
 - **实现决定**：代码默认值、本地环境和环境变量模板统一使用 `https://www.runninghub.ai`；结果图片域名白名单仍以真实 API 响应为准，不把 API 域名误当成图片 CDN 域名。
 - **验证边界**：本次只切换并测试 API 入口，不调用付费任务；真实生图连通性、结果和成本仍需小额验收。
-- **后续状态**：用户已提供海外版 RunningHub API Key，并只写入本机 Git 忽略的 `.env`；只读预检确认配置完整，尚未发起付费生图。
+- **后续状态**：Phase 26 已完成唯一一张真实付费生图；Key、精确结果域名白名单和本地存储配置只在 Git 忽略的 `.env` 中保存。
+
+## 2026-09-01 — Phase 26 真实小额试航完成
+
+- **用户授权**：真实外部 API 总费用上限 ¥10；DeepSeek 初筛、研究、写作分别最小测试，RunningHub 只生成一张低价版 2K、16:9 图片，本地保存且禁止自动发布。
+- **DeepSeek 事实**：三类结构化请求最终均成功，合计 2,299 输入 Token、1,126 输出 Token，高峰保守估算 ¥0.017031。首次默认思考请求返回 `incomplete`，Token/实扣未知，按 ¥0.25 预留上限保守计入。
+- **实现决定**：`LLMRequest` 增加可选 `reasoning_effort`；低成本 DeepSeek 结构化打点可显式使用 `none`，未设置时保持供应商默认，避免无依据改变其他 Provider 行为。
+- **RunningHub 事实**：唯一一次提交成功，返回费用 ¥0.0150；实际 PNG 为 `2048 × 1152`。结果域名 `rh-hk-images-1252422369.cos.ap-hongkong.myqcloud.com` 已精确加入 Git 忽略的本机白名单。
+- **存储与预览事实**：文件已按 SHA-256 原子归档到 Git 忽略目录；owner 隔离内容 API 返回 200 且字节一致，公共元数据不含临时 URL、逻辑路径或绝对磁盘路径。
+- **边界**：真实业务 PostgreSQL 仍不可用，本次使用独立 SQLite 试航库；一个成功图片样本不证明低价渠道长期保证 2K，也不证明连续生产稳定性。详细证据见 `docs/PHASE_26_REAL_PILOT.md`。

@@ -60,6 +60,8 @@ Content 主列表不增加按钮墙。图片能力在草稿详情 Drawer 的折�
 
 - 自动测试使用受控 Fake HTTP/Provider，覆盖成功、V2 轮询、完整结果数组、费用字段、限流、未知提交、HTTPS URL、审批、幂等、候选上限和 API 状态。
 - 默认模型回归验证了低价版端点、Bearer Header、`2k`、`16:9` 请求体和旧工作流兼容路径；当前后端总测试数为 164 项。
-- 本机已配置用户提供的 RunningHub 海外版 Key，但尚未发起付费任务，因此没有真实 GPT-Image-2.0 结果、真实成本或实际分辨率证据。
+- Phase 26 已唯一提交一张真实 GPT-Image-2.0 低价渠道图片；RunningHub 返回费用 ¥0.0150，下载文件实际为 PNG `2048 × 1152`。这只证明本次样本，不改变官方“不保证精准 2K”的边界。
 - `result_url` 只是供应商结果线索；Phase 25 已接入本地永久归档，但只有真实下载、校验和写入成功后才填写 `storage_path`。
 - 评分卡、数据表、性能图和文字信息卡继续由 HTML/React/Template Renderer 生成，不调用 AI 生图。
+
+真实调用、域名、本地归档与安全预览证据见 [`PHASE_26_REAL_PILOT.md`](./PHASE_26_REAL_PILOT.md)。
