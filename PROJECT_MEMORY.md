@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 24（DeepSeek 文本 Provider 已接入并通过受控验证；真实 Key 与外部基础设施仍待授权验收）**
+**当前实现里程碑：Phase 25（本地图片永久存储与 owner 隔离安全预览已完成；真实 Provider Key 仍待授权验收）**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的可选永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 S3/R2 上传、真实 Docker L2 或 3–7 天连续运行证据；下一重点是低风险真实对象存储试航，若没有授权凭据则继续积累运行可观测性。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。当前仍没有用户真实编辑、真实 LLM/RunningHub GPU 样本、真实 Docker L2 或 3–7 天连续运行证据；下一重点是在用户提供 Key 后进行 DeepSeek 小额试航和 RunningHub → 本地归档真实试航。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -90,6 +90,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 22 已让通用 Jobs API 在写入和读取时绑定配置 owner，跨 owner 幂等冲突不返回既有任务；Dashboard 最近任务摘要不再返回原始 Provider result 或临时签名 URL。当前后端测试总数为 145 项，前端 Lint 和生产构建通过。
 - Phase 23 已约束内容流水线只读取当前 owner 的 Research Report、Test Run、Draft 和 Project 关联，并从 Generated Asset 公共响应移除供应商临时 `result_url`。当前后端测试总数为 146 项，前端 Lint 和生产构建通过；安全对象存储读取合同尚未实现，因此图片成功态暂不提供浏览器预览。
 - Phase 24 已增加 DeepSeek Responses API Provider，初筛、研究和写作可以分别选择 `deepseek`；严格 JSON Schema、独立用量/成本身份、缺 Key 或价格安全失败和 OpenAI 回归均已验证。当前后端测试总数为 152 项，前端 Lint 和生产构建通过；尚无用户 DeepSeek Key，因此不宣称真实调用或账单验收。
+- Phase 25 已新增 `LocalObjectStorageProvider`：图片通过既有来源/类型/大小校验后原子写入 Git 忽略目录，数据库只保存 `local://` 逻辑路径；浏览器通过 owner 隔离 API 读取并重新校验 SHA-256，不接收绝对路径或供应商临时 URL。当前后端测试总数为 162 项，前端 Lint 和生产构建通过；尚无真实 RunningHub 图片样本。
 
 # 6. Completed
 
@@ -145,19 +146,19 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - 当前没有真实用户草稿修改；Phase 8 的 Version / Diff / Learning / Suggestion 只经过受控测试数据，不得宣称已学会真实用户偏好。
 - Recent Taste 当前用固定 30 天到期标记和最近 20 条上限；这是可调整的 V0.1 初始规则，尚无真实行为数据证明其最优。
 - `READY` 只表示用户已确认草稿可用，不表示已发布；当前没有发布端点、发布 Provider 或自动发布行为。
-- 当前没有真实 RunningHub Key、工作流、GPU 任务或对象存储；Phase 9 仅使用受控 Fake HTTP/Provider 验证，不宣称真实生图或真实成本已验收。
-- Phase 17/18 的对象存储路径只完成合同、租约、CLI 和受控 Worker 验证；没有授权的 S3/R2 配置时 `storage_path` 必须保持为空，不能把临时 `result_url` 当成永久证据，也不得宣称真实上传已完成。
+- 当前没有真实 RunningHub Key、工作流或 GPU 任务；Phase 9 仅使用受控 Fake HTTP/Provider 验证，不宣称真实生图或真实成本已验收。Phase 25 已提供本地永久存储，但尚无真实 RunningHub 图片样本。
+- Phase 17/18 的云对象存储路径只完成合同、租约、CLI 和受控 Worker 验证；Phase 25 已让本地运行无需 S3/R2。不能把临时 `result_url` 当成永久证据，也不得宣称真实 S3/R2 上传已完成。
 - 图片归档虽然可由 `image-process-assets` 可选触发，也可由 `archive-assets` 独立补偿，但它是生图成功后的后处理；归档失败只进入归档错误/计数，不覆盖 `GeneratedAssetStatus.SUCCEEDED`。
 
 # 8. Next Milestone
 
-**Phase 25：DeepSeek 真实小额试航 / 低风险对象存储试航**
+**Phase 26：DeepSeek 真实小额试航 / RunningHub 本地归档试航**
 
 1. 用户填写 DeepSeek Key、模型和当前价格后，先分别执行一次初筛、研究和写作小额请求，核对 Schema、Token、成本与事实边界。
-2. 若用户提供最小权限 S3/R2 bucket、endpoint 和凭据，再执行一次受控图片上传、SHA-256 与 metadata 回验；不扩展权限，不把一次成功写成生产稳定性。
+2. 用户填写 RunningHub Key、工作流和真实结果域名后，执行一次人工批准的小额生图，将结果归档到本地目录并验证安全预览。
 3. 真实 Docker L2、PostgreSQL、RunningHub、Telegram 和 3–7 天连续运行仍按各自授权和环境条件单独验收。
 
-26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 17–19 细节见对应阶段文档。下一步只能在条件具备时推进低风险真实对象存储试航；没有凭据时继续可观测性运行。
+26 项状态见 `docs/V0_1_ACCEPTANCE_MATRIX.md`，Phase 17–25 细节见对应阶段文档。下一步在用户提供相应 Key 后推进 DeepSeek 小额真实试航和 RunningHub 本地归档试航；没有凭据时继续可观测性运行。
 
 # 9. Future Roadmap
 
@@ -185,7 +186,8 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 22：Jobs owner 隔离与 Dashboard Provider 结果脱敏。
 - Phase 23：内容证据 owner 隔离与素材临时 URL 脱敏。
 - Phase 24：DeepSeek Responses API、严格 JSON Schema、独立用量与成本身份。
-- Phase 25：DeepSeek 真实小额试航、低风险对象存储试航与安全读取合同。
+- Phase 25：本地图片永久存储、原子写入、SHA-256 回验与 owner 隔离安全预览。
+- Phase 26：DeepSeek 真实小额试航与 RunningHub → 本地归档真实样本。
 - 更远期：Product Hunt、X/即刻/公众号等更多发现源；公众号/即刻/B站/抖音/视频口播；受众学习；pgvector 相似内容召回；审慎的自动发布。
 
 # 10. Explicitly Out of Scope

@@ -9,7 +9,7 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 24 已完成。DeepSeek 文本 Provider 已接入初筛、研究与写作路由；真实 DeepSeek 调用、S3/R2 上传、安全读取回验、账单和连续生产运行仍未验收。
+当前实现里程碑：Phase 25 已完成。DeepSeek 文本 Provider、本地图片永久存储与安全预览已接入；真实 DeepSeek/RunningHub 调用、账单和连续生产运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
@@ -28,7 +28,7 @@
 | 13 | 生成小红书草稿 | CONTROLLED_VERIFIED | DeepSeek 已接入写作路由，证据约束、质量门和 Review Inbox 已测；真实草稿待授权。 |
 | 14 | 生成 X 草稿 | CONTROLLED_VERIFIED | 同上。 |
 | 15 | 内容知道测试可信度 | CONTROLLED_VERIFIED | 内容输入固定 Test Level/Confidence；L1/C 伪“实测”措辞会被确定性拦截。 |
-| 16 | RunningHub 生成封面/头图 | IMPLEMENTED_PENDING_REAL | Provider、批准、提交未知和成本合同已测；供应商临时 URL 不再下发浏览器，安全预览需等待真实对象存储读取合同；仍缺真实 RunningHub Key/工作流/GPU 和 S3/R2 上传回验。 |
+| 16 | RunningHub 生成封面/头图 | IMPLEMENTED_PENDING_REAL | Provider、批准、提交未知和成本合同已测；本地永久归档和 owner 隔离安全预览已实现，仍缺真实 RunningHub Key/工作流/GPU 样本。 |
 | 17 | 保存 AI 原稿、最终稿、Diff | CONTROLLED_VERIFIED | 不可变 Content Version 和结构化 Diff 自动测试通过；尚无用户真实编辑样本。 |
 | 18 | 记录 Persona Learning Event | CONTROLLED_VERIFIED | 幂等 Learning Event 测试通过；真实行为样本待积累。 |
 | 19 | 形成 Persona Suggestion | CONTROLLED_VERIFIED | 两个不同草稿同信号才生成 Suggestion 的闸门已测。 |
@@ -42,4 +42,4 @@
 
 ## 当前结论
 
-实现层面的主闭环已经建立，Phase 12 补上了无人值守入口和三来源统一采集，Phase 17/18 补上图片永久归档合同，Phase 22/23 收紧数据边界，Phase 24 增加 DeepSeek 文本 Provider。当前后端自动测试为 152 项，SQLite 升降级、PostgreSQL 离线 DDL和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：真实 DeepSeek、Docker、连续运行、Telegram、RunningHub 和 S3/R2 都依赖用户授权或基础设施。下一步应在用户填入 Key 后进行小额真实调用，再推进对象存储安全读取合同。
+实现层面的主闭环已经建立，Phase 24 增加 DeepSeek 文本 Provider，Phase 25 让当前单机阶段不再依赖云端图片存储。当前后端自动测试为 162 项，SQLite 升降级、PostgreSQL 离线 DDL和前端生产构建已通过；这些是实现/受控证据，不是外部生产验收。V0.1 仍不能宣布最终完成：真实 DeepSeek、Docker、连续运行、Telegram 和 RunningHub 依赖用户授权或基础设施。下一步应在用户填入 Key 后进行小额真实调用和本地图片归档试航。

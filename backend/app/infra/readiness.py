@@ -15,6 +15,27 @@ class ReadinessCheck:
 def collect_readiness(settings: Settings) -> dict[str, Any]:
     """收集 Phase 11 的只读条件，不读取或输出任何 Secret 值。"""
 
+    try:
+        allowed_hosts = settings.object_storage_allowed_host_list
+    except ValueError:
+        allowed_hosts = ()
+    storage_provider = (settings.object_storage_provider or "").strip().lower()
+    local_storage_ready = bool(
+        storage_provider == "local"
+        and (settings.object_storage_local_path or "").strip()
+        and allowed_hosts
+    )
+    remote_storage_ready = bool(
+        storage_provider in {"s3", "r2"}
+        and (settings.object_storage_bucket or "").strip()
+        and (settings.object_storage_region or "").strip()
+        and (settings.object_storage_access_key_id or "").strip()
+        and (settings.object_storage_secret_access_key or "").strip()
+        and (storage_provider != "r2" or (settings.object_storage_endpoint_url or "").strip())
+        and allowed_hosts
+    )
+    storage_ready = local_storage_ready or remote_storage_ready
+
     checks = [
         ReadinessCheck(
             key="postgresql_client",
@@ -53,8 +74,16 @@ def collect_readiness(settings: Settings) -> dict[str, Any]:
         ),
         ReadinessCheck(
             key="object_storage",
-            ready=False,
-            detail="当前项目未配置对象存储；GeneratedAsset.storage_path 保持为空",
+            ready=storage_ready,
+            detail=(
+                "本地永久图片目录和来源白名单已配置（路径不输出）"
+                if local_storage_ready
+                else (
+                    "S3/R2 永久存储已配置（凭据不输出）"
+                    if remote_storage_ready
+                    else "未完整配置永久存储或来源白名单；图片不会伪装成已归档"
+                )
+            ),
         ),
     ]
     return {

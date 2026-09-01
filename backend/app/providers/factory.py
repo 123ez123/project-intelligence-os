@@ -3,9 +3,10 @@ from urllib.parse import urlsplit
 
 from app.core.config import Settings
 from app.providers.deepseek_responses import DeepSeekResponsesProvider
-from app.providers.interfaces import ImageProvider, LLMProvider
+from app.providers.interfaces import ImageProvider, LLMProvider, ObjectStorageProvider
 from app.providers.openai_responses import OpenAIResponsesProvider
 from app.providers.runninghub import RunningHubProvider
+from app.storage.local import LocalObjectStorageProvider
 from app.storage.s3 import S3ObjectStorageProvider
 
 
@@ -106,20 +107,34 @@ def create_image_provider(settings: Settings) -> ImageProvider:
     )
 
 
-def create_object_storage_provider(settings: Settings) -> S3ObjectStorageProvider:
-    """创建 S3/R2 永久存储 Provider；配置不完整时直接失败。
+def create_object_storage_provider(settings: Settings) -> ObjectStorageProvider:
+    """创建本地或 S3/R2 永久存储 Provider；配置不完整时直接失败。
 
-    这里不能返回“本地假存储”或把临时 URL 当成成功。图片归档是证据链的一部分，
-    因此任何缺失凭据都必须在真正下载/上传前暴露为配置错误。
+    这里不能用临时 URL 冒充永久副本。图片归档是证据链的一部分，因此本地目录、
+    来源白名单或远端凭据缺失时，都必须在真正下载/写入前暴露为配置错误。
     """
 
     provider_name = (settings.object_storage_provider or "").strip().lower()
     if not provider_name:
         raise ProviderConfigurationError("OBJECT_STORAGE_PROVIDER is not configured")
-    if provider_name not in {"s3", "r2"}:
+    if provider_name not in {"local", "s3", "r2"}:
         raise ProviderConfigurationError(
-            f"Provider '{settings.object_storage_provider}' is not implemented; supported now: s3, r2"
+            f"Provider '{settings.object_storage_provider}' is not implemented; supported now: local, s3, r2"
         )
+
+    try:
+        allowed_hosts = settings.object_storage_allowed_host_list
+    except ValueError as exc:
+        raise ProviderConfigurationError(str(exc)) from exc
+    if not allowed_hosts:
+        raise ProviderConfigurationError(
+            "Object storage is not configured: OBJECT_STORAGE_ALLOWED_HOSTS"
+        )
+    if provider_name == "local":
+        try:
+            return LocalObjectStorageProvider(root_path=settings.object_storage_local_path)
+        except ValueError as exc:
+            raise ProviderConfigurationError(str(exc)) from exc
 
     missing = [
         name
@@ -141,12 +156,6 @@ def create_object_storage_provider(settings: Settings) -> S3ObjectStorageProvide
             raise ProviderConfigurationError(
                 "OBJECT_STORAGE_ENDPOINT_URL must be an HTTPS URL"
             )
-    try:
-        allowed_hosts = settings.object_storage_allowed_host_list
-    except ValueError as exc:
-        raise ProviderConfigurationError(str(exc)) from exc
-    if not allowed_hosts:
-        missing.append("OBJECT_STORAGE_ALLOWED_HOSTS")
     if missing:
         raise ProviderConfigurationError(
             f"Object storage is not configured: {', '.join(missing)}"

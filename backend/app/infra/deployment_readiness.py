@@ -40,7 +40,7 @@ def _database_check(settings: Settings) -> DeploymentCheck:
 
 
 def _object_storage_check(settings: Settings) -> DeploymentCheck:
-    """仅检查配置形状，不连接 S3/R2，也不输出任何凭据。"""
+    """仅检查配置形状，不访问本地文件或连接 S3/R2。"""
 
     provider = (settings.object_storage_provider or "").strip().lower()
     endpoint = (settings.object_storage_endpoint_url or "").strip()
@@ -54,7 +54,12 @@ def _object_storage_check(settings: Settings) -> DeploymentCheck:
         allowed_hosts = settings.object_storage_allowed_host_list
     except ValueError:
         allowed_hosts = ()
-    configured = (
+    local_configured = (
+        provider == "local"
+        and bool((settings.object_storage_local_path or "").strip())
+        and bool(allowed_hosts)
+    )
+    remote_configured = (
         provider in {"s3", "r2"}
         and bool((settings.object_storage_bucket or "").strip())
         and bool((settings.object_storage_region or "").strip())
@@ -64,14 +69,19 @@ def _object_storage_check(settings: Settings) -> DeploymentCheck:
         and endpoint_is_secure
         and bool(allowed_hosts)
     )
+    configured = local_configured or remote_configured
     if configured:
-        detail = "S3/R2 凭据、端点和临时结果域名白名单已设置（值不输出）"
+        detail = (
+            "本地永久目录和临时结果域名白名单已设置（路径不输出）"
+            if provider == "local"
+            else "S3/R2 凭据、端点和临时结果域名白名单已设置（值不输出）"
+        )
     elif not provider:
         detail = "未配置对象存储 Provider；成功图片不会伪装成永久副本"
     elif not allowed_hosts:
         detail = "缺少临时图片结果的 HTTPS 域名白名单；归档下载将被拒绝"
     else:
-        detail = "对象存储配置不完整或端点不是 HTTPS；不会发起归档上传"
+        detail = "永久存储配置不完整或端点不是 HTTPS；不会发起归档"
     return DeploymentCheck(
         key="object_storage",
         ready=configured,

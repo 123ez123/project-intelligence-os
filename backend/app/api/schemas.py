@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.core.enums import (
     ClaimVerificationStatus,
@@ -481,8 +481,8 @@ class GeneratedAssetRead(BaseModel):
     prompt: str
     status: GeneratedAssetStatus
     # result_url 只供后端归档/轮询使用，绝不能通过公共 API 暴露给浏览器。
-    # 当前没有对象存储读取/签名 URL 合同，因此公共响应不提供图片预览地址。
-    storage_path: str | None
+    # 仅用于计算本地安全预览能力，响应序列化时不暴露内部本地/S3 路径。
+    storage_path: str | None = Field(exclude=True)
     storage_attempt_count: int
     storage_error_code: str | None
     storage_error_message: str | None
@@ -498,6 +498,16 @@ class GeneratedAssetRead(BaseModel):
     completed_at: datetime | None
     created_at: datetime
     updated_at: datetime
+
+    @computed_field
+    @property
+    def preview_available(self) -> bool:
+        return bool(
+            self.storage_path
+            and self.storage_path.startswith("local://")
+            and self.content_sha256
+            and self.content_type in {"image/jpeg", "image/png", "image/webp"}
+        )
 
 
 class GeneratedAssetCreateRequest(BaseModel):

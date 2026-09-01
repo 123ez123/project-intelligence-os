@@ -4,6 +4,7 @@ from app.cli import build_parser
 from app.core.config import Settings
 from app.infra.deployment_readiness import collect_deployment_readiness
 from app.providers.factory import ProviderConfigurationError, create_object_storage_provider
+from app.storage.local import LocalObjectStorageProvider
 
 
 def _storage_settings(**overrides):
@@ -56,6 +57,31 @@ def test_object_storage_factory_builds_s3_provider(monkeypatch):
     assert provider._client is fake_client
     assert calls["args"] == ("s3",)
     assert calls["kwargs"]["endpoint_url"] == "https://s3.example.test"
+
+
+def test_object_storage_factory_builds_local_provider(tmp_path):
+    provider = create_object_storage_provider(
+        Settings(
+            _env_file=None,
+            object_storage_provider="local",
+            object_storage_local_path=str(tmp_path / "assets"),
+            object_storage_allowed_hosts="cdn.example.test",
+        )
+    )
+
+    assert isinstance(provider, LocalObjectStorageProvider)
+    assert provider.root == (tmp_path / "assets").resolve()
+
+
+def test_local_storage_still_requires_source_allowlist(tmp_path):
+    with pytest.raises(ProviderConfigurationError, match="OBJECT_STORAGE_ALLOWED_HOSTS"):
+        create_object_storage_provider(
+            Settings(
+                _env_file=None,
+                object_storage_provider="local",
+                object_storage_local_path=str(tmp_path / "assets"),
+            )
+        )
 
 
 def test_deployment_readiness_reports_storage_without_secrets():

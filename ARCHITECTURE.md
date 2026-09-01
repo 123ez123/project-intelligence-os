@@ -7,7 +7,7 @@
 - 初始状态：**Empty Greenfield Project**。
 - 初始无历史代码、无 Git 仓库、无数据、无旧架构或兼容性负担。
 - 现有方向：React/Vinext 前端工作台 + FastAPI 业务 API + PostgreSQL，Docker 用于开发依赖和未来隔离测试。
-- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令。当前没有真实 GPU 任务或 S3/R2 上传，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
+- Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。当前没有真实 GPU 任务或 S3/R2 上传，Phase 5 真实 Docker L2 验收仍因主机无运行时待执行。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 
 ## 2. Proposed Architecture
@@ -548,4 +548,12 @@ Phase 19 的下一步引导问题已收口；随后进入归档可观测性与 D
 4. 供应商价格不硬编码；不同任务使用不同模型时配置最高费率，继续由请求预留和每日预算提供保守上限。
 5. Phase 24 通过 152 项后端自动测试、前端 Lint、生产构建和 Python 编译；没有真实 DeepSeek Key 时不得宣称外部调用已验收。
 
-下一里程碑为 Phase 25：用户授权后进行 DeepSeek 小额真实试航，并继续低风险对象存储与安全读取合同。
+## 34. Phase 25 Local Asset Storage Boundary
+
+1. 本地存储实现同一 `ObjectStorageProvider` 写入合同；数据库保存 `local://` 逻辑路径，真实根目录只来自服务端配置。
+2. 文件以内容摘要确定身份，写入使用临时文件、同步落盘与原子替换；读取重新检查最大字节数和 SHA-256。
+3. 路径解析拒绝绝对路径、父目录、反斜线和根目录逃逸；内部路径不进入公共响应。
+4. 图片内容只通过 owner 隔离 API 返回，响应为私有且禁止 MIME 嗅探；供应商临时 URL 继续留在后端归档链路。
+5. Phase 25 通过 162 项后端自动测试、前端 Lint、生产构建和 Python 编译；本地磁盘不是异地备份，尚无真实 RunningHub 图片样本。
+
+下一里程碑为 Phase 26：用户授权后进行 DeepSeek 小额真实试航，并验证 RunningHub → 本地归档 → 安全预览。

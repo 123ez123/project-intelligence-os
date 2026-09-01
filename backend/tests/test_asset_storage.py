@@ -9,6 +9,7 @@ from sqlalchemy import update
 from app.assets.service import create_asset_request
 from app.core.enums import GeneratedAssetStatus, GeneratedAssetType
 from app.providers.interfaces import StoredObject
+from app.storage.local import LocalObjectStorageProvider
 from app.storage.s3 import S3ObjectStorageProvider
 from app.storage.service import archive_asset
 from tests.test_content_learning import _make_draft
@@ -53,6 +54,67 @@ class FakeS3Client:
     def put_object(self, **arguments):
         self.arguments = arguments
         return {"ETag": '"etag-1"', "VersionId": "version-1"}
+
+
+@pytest.mark.asyncio
+async def test_local_provider_writes_atomically_and_reads_by_logical_path(tmp_path):
+    payload = b"local-png-content"
+    digest = sha256(payload).hexdigest()
+    provider = LocalObjectStorageProvider(root_path=str(tmp_path / "assets"))
+
+    stored = await provider.put_object(
+        key=f"generated-assets/owner/asset/{digest}.png",
+        data=payload,
+        content_type="image/png",
+        content_sha256=digest,
+    )
+    restored = await provider.read_object(
+        storage_path=stored.storage_path,
+        expected_sha256=digest,
+        max_bytes=1024,
+    )
+
+    assert stored.storage_path == f"local://generated-assets/owner/asset/{digest}.png"
+    assert str(tmp_path) not in stored.storage_path
+    assert restored == payload
+    assert not list((tmp_path / "assets").rglob(".asset-*"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key", ["../escape.png", "/absolute.png", "safe/../../escape.png", "safe\\escape.png"])
+async def test_local_provider_rejects_path_escape(tmp_path, key):
+    payload = b"payload"
+    provider = LocalObjectStorageProvider(root_path=str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="Invalid local object key|escapes storage root"):
+        await provider.put_object(
+            key=key,
+            data=payload,
+            content_type="image/png",
+            content_sha256=sha256(payload).hexdigest(),
+        )
+
+
+@pytest.mark.asyncio
+async def test_local_provider_detects_tampered_file(tmp_path):
+    payload = b"original"
+    digest = sha256(payload).hexdigest()
+    provider = LocalObjectStorageProvider(root_path=str(tmp_path / "assets"))
+    stored = await provider.put_object(
+        key=f"generated-assets/owner/asset/{digest}.png",
+        data=payload,
+        content_type="image/png",
+        content_sha256=digest,
+    )
+    target = provider._target_for_storage_path(stored.storage_path)
+    target.write_bytes(b"tampered")
+
+    with pytest.raises(ValueError, match="SHA256"):
+        await provider.read_object(
+            storage_path=stored.storage_path,
+            expected_sha256=digest,
+            max_bytes=1024,
+        )
 
 
 async def _make_succeeded_asset(session, owner, *, suffix: str, result_url: str):
@@ -129,6 +191,26 @@ async def test_successful_archive_persists_permanent_path_and_integrity_metadata
     assert archived.storage_error_code is None
     assert archived.result_data["storage"]["content_sha256"] == digest
     assert storage.calls[0]["content_sha256"] == digest
+
+
+@pytest.mark.asyncio
+async def test_successful_archive_to_local_disk_can_be_read_back(session, owner, tmp_path):
+    payload = b"local-archive-png"
+    asset = await _make_succeeded_asset(
+        session, owner, suffix="local-success", result_url="https://cdn.example/result.png"
+    )
+    storage = LocalObjectStorageProvider(root_path=str(tmp_path / "assets"))
+    async with _image_client(content=payload) as client:
+        archived = await _archive(session, asset, storage, client)
+
+    assert archived.storage_path is not None
+    assert archived.storage_path.startswith("local://generated-assets/")
+    restored = await storage.read_object(
+        storage_path=archived.storage_path,
+        expected_sha256=archived.content_sha256,
+        max_bytes=1024,
+    )
+    assert restored == payload
 
 
 @pytest.mark.asyncio

@@ -106,6 +106,8 @@ class Settings(BaseSettings):
     # 对象存储只负责永久副本；没有完整配置时，工厂必须拒绝创建 Provider。
     # endpoint_url 既可指 AWS S3，也可指 Cloudflare R2 的 S3 兼容端点。
     object_storage_provider: str | None = None
+    # 相对路径按后端进程工作目录解析；数据库只保存 local:// 逻辑路径。
+    object_storage_local_path: str = "data/generated-assets"
     object_storage_bucket: str | None = None
     # AWS S3 通常是 us-east-1 等明确区域；R2 可填写 auto，但也必须显式设置。
     object_storage_region: str | None = None

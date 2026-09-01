@@ -5,6 +5,7 @@ from urllib.parse import urlsplit
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -90,8 +91,13 @@ from app.assets.service import (
     create_asset_request,
     reconcile_unknown_asset,
 )
-from app.providers.factory import ProviderConfigurationError, create_image_provider
+from app.providers.factory import (
+    ProviderConfigurationError,
+    create_image_provider,
+    create_object_storage_provider,
+)
 from app.providers.runninghub import ImageProviderError
+from app.storage.local import LocalObjectStorageProvider
 from app.persona.service import (
     add_example,
     create_suggestion,
@@ -256,8 +262,16 @@ def _object_storage_is_configured(settings) -> bool:
     """只返回配置是否完整，不回传任何配置值或异常原文。"""
 
     provider = (settings.object_storage_provider or "").strip().lower()
-    if provider not in {"s3", "r2"}:
+    if provider not in {"local", "s3", "r2"}:
         return False
+    try:
+        allowed_hosts = settings.object_storage_allowed_host_list
+    except ValueError:
+        return False
+    if not allowed_hosts:
+        return False
+    if provider == "local":
+        return bool(str(settings.object_storage_local_path or "").strip())
     required = (
         settings.object_storage_bucket,
         settings.object_storage_region,
@@ -273,10 +287,7 @@ def _object_storage_is_configured(settings) -> bool:
         parsed_endpoint = urlsplit(endpoint)
         if parsed_endpoint.scheme != "https" or not parsed_endpoint.hostname:
             return False
-    try:
-        return bool(settings.object_storage_allowed_host_list)
-    except ValueError:
-        return False
+    return True
 
 
 @router.get("/health", response_model=HealthResponse, tags=["system"])
@@ -1188,6 +1199,68 @@ async def get_generated_asset(
     if asset is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Generated asset not found")
     return GeneratedAssetRead.model_validate(asset)
+
+
+@router.get(
+    "/api/v1/assets/{asset_id}/content",
+    response_class=Response,
+    tags=["content"],
+)
+async def get_generated_asset_content(
+    asset_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """通过 owner 隔离的 API 读取本地永久副本，不暴露绝对路径。"""
+
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    asset = (
+        await session.scalar(
+            select(GeneratedAsset).where(
+                GeneratedAsset.id == asset_id,
+                GeneratedAsset.owner_id == owner.id,
+                GeneratedAsset.status == GeneratedAssetStatus.SUCCEEDED,
+            )
+        )
+        if owner is not None
+        else None
+    )
+    if (
+        asset is None
+        or not asset.storage_path
+        or not asset.content_sha256
+        or asset.content_type not in {"image/jpeg", "image/png", "image/webp"}
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset content not found")
+    try:
+        storage = create_object_storage_provider(settings)
+    except ProviderConfigurationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Asset content not found",
+        ) from exc
+    if not isinstance(storage, LocalObjectStorageProvider):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Asset content not found")
+    try:
+        data = await storage.read_object(
+            storage_path=asset.storage_path,
+            expected_sha256=asset.content_sha256,
+            max_bytes=settings.object_storage_max_object_bytes,
+        )
+    except (FileNotFoundError, OSError, ValueError) as exc:
+        logger.warning("Local asset read failed for asset %s: %s", asset.id, type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Asset content not found",
+        ) from exc
+    return Response(
+        content=data,
+        media_type=asset.content_type,
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post(

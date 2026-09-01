@@ -309,8 +309,8 @@ export type GeneratedAsset = {
     | 'SUCCEEDED'
     | 'FAILED'
     | 'CANCELLED';
-  // 供应商临时 URL 仅留在后端归档链路，不能下发浏览器。
-  storage_path: string | null;
+  /** 只有本地永久副本可经受保护 API 预览；内部路径不会下发浏览器。 */
+  preview_available: boolean;
   /** 永久副本的尝试次数；临时供应商 URL 不算永久存储。 */
   storage_attempt_count: number;
   storage_error_code: string | null;

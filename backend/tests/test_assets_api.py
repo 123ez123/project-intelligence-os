@@ -1,12 +1,16 @@
+from hashlib import sha256
+
 import httpx
 import pytest
 
 from app.api import routes
+from app.assets.service import create_asset_request
 from app.core.config import Settings
-from app.core.enums import GeneratedAssetStatus
+from app.core.enums import GeneratedAssetStatus, GeneratedAssetType
 from app.db.models import GeneratedAsset
 from app.db.session import get_session
 from app.main import app
+from app.storage.local import LocalObjectStorageProvider
 
 from tests.test_content_learning import _make_draft
 
@@ -115,3 +119,78 @@ async def test_image_request_requires_provider_configuration(session, owner, mon
 
     assert response.status_code == 409
     assert "尚未配置" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_local_archived_asset_preview_is_owner_scoped_and_hides_disk_path(
+    session, owner, monkeypatch, tmp_path
+):
+    draft = await _make_draft(session, owner, suffix="asset-local-preview")
+    payload = b"local-preview-png"
+    digest = sha256(payload).hexdigest()
+    settings = Settings(
+        _env_file=None,
+        app_owner_email=owner.email,
+        database_url="sqlite+aiosqlite://",
+        object_storage_provider="local",
+        object_storage_local_path=str(tmp_path / "assets"),
+        object_storage_allowed_hosts="cdn.example",
+    )
+    storage = LocalObjectStorageProvider(root_path=settings.object_storage_local_path)
+    stored = await storage.put_object(
+        key=f"generated-assets/{owner.id}/asset-preview/{digest}.png",
+        data=payload,
+        content_type="image/png",
+        content_sha256=digest,
+    )
+    asset = (
+        await create_asset_request(
+            session,
+            owner_id=owner.id,
+            draft_id=draft.id,
+            expected_version_number=draft.current_version_number,
+            asset_type=GeneratedAssetType.SOCIAL_COVER,
+            prompt="本地预览",
+            request_id="local-preview-request",
+            provider="runninghub",
+            workflow="workflow-local-preview",
+            estimated_cost_cny=0,
+        )
+    ).asset
+    asset.status = GeneratedAssetStatus.SUCCEEDED
+    asset.storage_path = stored.storage_path
+    asset.content_sha256 = digest
+    asset.content_type = "image/png"
+    asset.size_bytes = len(payload)
+    await session.commit()
+    await session.refresh(asset)
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_session] = override_session
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            metadata = await client.get(f"/api/v1/assets/{asset.id}")
+            preview = await client.get(f"/api/v1/assets/{asset.id}/content")
+            monkeypatch.setattr(
+                routes,
+                "get_settings",
+                lambda: settings.model_copy(update={"app_owner_email": "missing@example.test"}),
+            )
+            hidden = await client.get(f"/api/v1/assets/{asset.id}/content")
+    finally:
+        app.dependency_overrides.clear()
+
+    assert metadata.status_code == 200
+    assert metadata.json()["preview_available"] is True
+    assert "storage_path" not in metadata.json()
+    assert str(tmp_path) not in metadata.text
+    assert preview.status_code == 200
+    assert preview.headers["content-type"] == "image/png"
+    assert preview.headers["x-content-type-options"] == "nosniff"
+    assert preview.content == payload
+    assert hidden.status_code == 404
