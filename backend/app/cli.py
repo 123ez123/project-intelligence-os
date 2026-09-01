@@ -2,6 +2,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import os
 import signal
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -11,6 +12,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.config import get_settings
+from app.local_runtime import StackRecord, doctor as local_stack_doctor, load_record, safe_stop_stack, start_all, status as local_stack_status
 from app.core.enums import ContentChannel, JobStatus, JobType
 from app.db.models import Project, User
 from app.db.session import SessionFactory
@@ -54,6 +56,8 @@ from app.scheduler.runtime import (
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Project Intelligence OS maintenance commands")
     commands = parser.add_subparsers(dest="command", required=True)
+    local_stack = commands.add_parser("local-stack", help="仅管理本 worktree 的本地 Web/API")
+    local_stack.add_argument("action", choices=["start", "status", "stop", "doctor"])
     discover = commands.add_parser(
         "discover-github",
         help="Search public GitHub repositories and persist candidates",
@@ -777,6 +781,30 @@ async def scheduler_serve(*, process_limit: int) -> int:
 
 async def async_main() -> int:
     args = build_parser().parse_args()
+    if args.command == "local-stack":
+        if args.action == "status":
+            print("本地运行状态：" + ("已记录" if local_stack_status()["managed_record_present"] else "未启动"))
+            return 0
+        if args.action == "start":
+            start_all(worktree=os.getcwd())
+            print("本地服务已启动：http://127.0.0.1:3040")
+            return 0
+        if args.action == "doctor":
+            checks = local_stack_doctor()
+            print("本地自检：" + "；".join(f"{key}={'通过' if value else '未通过'}" for key, value in checks.items()))
+            return 0
+        if args.action == "stop":
+            record = load_record()
+            if record is None:
+                print("本地服务未启动。")
+                return 0
+            if not isinstance(record, StackRecord) or not safe_stop_stack(record):
+                print("本地服务身份无法确认；未停止任何进程。")
+                return 2
+            print("本地服务已安全停止。")
+            return 0
+        print("该操作尚未完成安全实现。")
+        return 2
     if args.command == "discover-github":
         return await discover_github(args.query, args.max_results)
     if args.command == "screen-project":
