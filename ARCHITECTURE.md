@@ -10,6 +10,7 @@
 - Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。Phase 29 已在 Docker 29.7.2 与固定 Python 基础镜像中完成一次真实项目 L2；官方测试失败仍作为失败证据保存，不以流程 Job 成功冒充测试通过。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 - Phase 28 已在本机 PostgreSQL 16.15 的两个独立测试库完成 base/head 升级、存量草稿回填、完整降级/重升级、Schema 对齐、约束/索引和应用层 owner 隔离验收；它不等于生产/Supabase 或 3–7 天运行验收。
+- Phase 30 使用固定 detached Worktree、独立 PostgreSQL 库和独立 LaunchAgent 开始 7 天真实 Scheduler 观察；它只执行 GitHub/HN/Reddit Discovery，不启动 HTTP 端口，也不配置 LLM、RunningHub、L2 或发布能力。观察未结束前仍不能声称连续运行已验收。
 
 ## 2. Proposed Architecture
 
@@ -298,6 +299,14 @@ Phase 18 不新增图片主状态。`image-process-assets` 在对象存储配置
 - 降级只在专用降级库中执行，head → base → head 成功；正向验收库的合成证据未被破坏。
 - `ScheduledTask` ORM metadata 曾遗漏迁移中已存在的 `ck_scheduled_tasks_interval`；已保留安全约束并补齐模型与回归测试，`alembic check` 无漂移。
 - 当前 owner 隔离由应用查询/API 强制，真实 PostgreSQL 闭环已验证跨 owner Project/Job 返回 404；尚未引入 PostgreSQL RLS。
+
+### Phase 30 固定 Scheduler 观察边界
+
+- 观察实例必须使用 detached 的明确 commit；运行脚本不得包含自动 `git pull`、`git fetch` 或对 `main` 的同步。
+- Scheduler 的数据库、LaunchAgent label 和日志目录必须独立；后续开发只能在其他 Worktree 进行，不得重写观察 Worktree 中已启动的代码或运行配置。
+- 此观察实例只允许 `DISCOVERY` Job，并只安排 GitHub/HN/Reddit 三源。任何非 Discovery Job 或任何 `provider_usage` 记录都是边界异常。
+- 不启动 FastAPI 或前端，因此不需要也不应监听 HTTP 端口；没有本机以外的网络暴露。
+- Reddit 未配置 OAuth 时保持受控配置失败，不把失败伪装为采集成功。连续运行结论须等观察窗口结束后基于数据库心跳、任务和日志给出。
 
 ## 6. API 起点
 

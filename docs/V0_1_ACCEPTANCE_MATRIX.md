@@ -9,11 +9,11 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成；Phase 29 已用 Docker 29.7.2、固定 Python 镜像和 GitHub 只读 Token 完成一个真实项目的 L1→L2 与 PostgreSQL 证据保存。该项目官方测试失败，系统没有将流程 Job 成功冒充测试通过。Phase 27 的 GitHub/HN → DeepSeek → L1 → Content → RunningHub → Review Inbox 闭环仍保留；Phase 28 又在本机 PostgreSQL 16.15 独立测试库补齐了正向迁移、存量回填、完整降级/重升级、约束/索引、Job 幂等和 owner 隔离证据。生产/Supabase 部署与连续运行仍未验收。
+当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成；Phase 29 已用 Docker 29.7.2、固定 Python 镜像和 GitHub 只读 Token 完成一个真实项目的 L1→L2 与 PostgreSQL 证据保存。该项目官方测试失败，系统没有将流程 Job 成功冒充测试通过。Phase 30 已启动固定 commit、独立 PostgreSQL、独立日志和 LaunchAgent 的 7 天 Discovery 观察；首轮 GitHub/HN 成功、Reddit 因未配置 OAuth 明确失败，尚未完成连续运行验收。生产/Supabase 部署与连续运行仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
-| 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | 持久化 Scheduler、重启补跑、单实例心跳和常驻入口已实现并完成短运行；仍需生产环境 3–7 天记录。 |
+| 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | Phase 30 已在固定 Worktree/独立 PostgreSQL 启动 7 天只读 Discovery 观察；首轮 GitHub 30 条、HN 3 条成功。结束前仍需连续心跳、每日任务和优雅停止记录；Reddit OAuth 仍未配置。见 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`。 |
 | 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
 | 3 | 同一项目正确去重 | REAL_VERIFIED | `glukicov/slideops` 真实从 HN 和 GitHub 进入同一 Project；Phase 28 又在 PostgreSQL 上验证同 owner 跨源合并为 1 Project / 2 Source，不同 owner 可保留各自 Project。 |
 | 4 | 程序规则先过滤 | REAL_VERIFIED | HN 真实 40 条中程序规则先过滤 34 条；GitHub 小范围真实查询 5 条过滤 3 条，后续 AI 只处理所选项目。 |
@@ -42,4 +42,4 @@
 
 ## 当前结论
 
-真实单次业务闭环已在 Phase 27 贯通，Phase 28 又补齐本机真实 PostgreSQL 迁移、降级保护、Schema 和 owner 隔离证据。这不等于生产/Supabase 部署或连续稳定性；V0.1 仍不能宣布最终完成，真实 Docker L2、Telegram、Reddit 与 3–7 天连续运行仍依赖授权或基础设施。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md` 和 `docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`。
+真实单次业务闭环已在 Phase 27 贯通，Phase 28 又补齐本机真实 PostgreSQL 迁移、降级保护、Schema 和 owner 隔离证据，Phase 29 已补真实 Docker L2 的失败证据保存，Phase 30 正在进行固定环境的连续 Scheduler 观察。这不等于生产/Supabase 部署或连续稳定性；V0.1 仍不能宣布最终完成，Telegram、Reddit OAuth 成功和 3–7 天连续运行仍依赖各自授权或证据。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`、`docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`、`docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md` 和 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`。
