@@ -30,6 +30,7 @@ async def test_system_health_is_owner_scoped_and_redacted(session, owner, monkey
     session.add_all([
         SystemJob(owner_id=owner.id, job_type=JobType.DISCOVERY, status=JobStatus.SUCCEEDED, request_id="r1", dedupe_key="d1", payload={"source": "GITHUB", "token": "hidden"}, completed_at=now),
         SystemJob(owner_id=owner.id, job_type=JobType.RESEARCH, status=JobStatus.FAILED, request_id="r2", dedupe_key="d2", error_message="raw secret error", created_at=now - timedelta(days=1)),
+        SystemJob(owner_id=owner.id, job_type=JobType.RESEARCH, status=JobStatus.WAITING_APPROVAL, request_id="r3", dedupe_key="d3", created_at=now),
         ProviderUsage(user_id=owner.id, provider="fake", model="fake", estimated_cost_cny=Decimal("0.12"), created_at=now),
     ])
     other = User(email="other-health@example.com", display_name="Other")
@@ -44,6 +45,7 @@ async def test_system_health_is_owner_scoped_and_redacted(session, owner, monkey
     body = result.model_dump_json()
     assert result.status == "HEALTHY"
     assert result.failed_jobs == 1
+    assert result.waiting_approval == 1
     assert result.today_ai_cost_cny == Decimal("0.12")
     assert result.telegram_status == "NOT_CONFIGURED"
     assert "raw secret error" not in body

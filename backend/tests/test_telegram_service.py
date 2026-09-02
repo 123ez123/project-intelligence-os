@@ -5,9 +5,6 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.enums import (
-    ContentChannel,
-    ContentQualityStatus,
-    ContentDraftStatus,
     JobType,
     JobStatus,
     ProjectStatus,
@@ -18,7 +15,6 @@ from app.core.enums import (
 from app.core.config import Settings
 from app.db.models import (
     Project,
-    ContentDraft,
     ProjectMetricSnapshot,
     ProjectScreening,
     SystemJob,

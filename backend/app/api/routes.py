@@ -588,7 +588,25 @@ async def get_settings_workspace(
 async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
     """兼容旧调用名；真实聚合逻辑位于只读 domain service。"""
     health = await aggregate_system_health(session, settings=get_settings())
-    return SystemHealthResponse(status=health.status, last_activity_at=health.last_activity_at, reason=health.reason, sources=[SystemHealthSourceResponse(source=item.source, status=item.status, last_activity_at=item.last_activity_at) for item in health.sources], stuck_jobs=health.stuck_jobs, failed_jobs=health.failed_jobs, today_ai_cost_cny=health.today_ai_cost_cny, telegram_status=health.telegram_status)
+    return SystemHealthResponse(
+        status=health.status,
+        last_activity_at=health.last_activity_at,
+        reason=health.reason,
+        sources=[
+            SystemHealthSourceResponse(
+                source=item.source,
+                status=item.status,
+                last_activity_at=item.last_activity_at,
+            )
+            for item in health.sources
+        ],
+        stuck_jobs=health.stuck_jobs,
+        failed_jobs=health.failed_jobs,
+        waiting_approval=health.waiting_approval,
+        pending_review=health.pending_review,
+        today_ai_cost_cny=health.today_ai_cost_cny,
+        telegram_status=health.telegram_status,
+    )
 
 
 @router.get("/api/v1/system-health", response_model=SystemHealthResponse, tags=["system"])

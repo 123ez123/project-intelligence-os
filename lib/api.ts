@@ -387,6 +387,8 @@ export type SettingsData = {
     sources: { source: string; status: 'HEALTHY' | 'FAILED' | 'NO_DATA'; last_activity_at: string | null }[];
     stuck_jobs: number;
     failed_jobs: number;
+    waiting_approval: number;
+    pending_review: number;
     today_ai_cost_cny: string;
     telegram_status: 'HEALTHY' | 'ATTENTION' | 'NOT_CONFIGURED' | 'NO_DATA';
   };
