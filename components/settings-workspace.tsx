@@ -163,6 +163,7 @@ function ConnectedArchive({ archive }: { archive: AssetArchiveStatus }) {
 export function SettingsWorkspace({ result }: { result: DataResult<SettingsData> }) {
   const archive = result.data?.asset_archive;
   const telegram = result.data?.telegram;
+  const health = result.data?.system_health;
 
   return (
     <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -194,6 +195,10 @@ export function SettingsWorkspace({ result }: { result: DataResult<SettingsData>
         </section>
       ) : archive ? (
         <div className="space-y-4">
+          {health ? <section className={`rounded-lg border px-4 py-4 ${health.status === 'HEALTHY' ? 'border-emerald-400/20 bg-emerald-400/[0.04]' : 'border-amber-400/20 bg-amber-400/[0.04]'}`} aria-labelledby="system-health-title">
+            <div className="flex items-start gap-3"><CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" /><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 id="system-health-title" className="text-sm font-semibold">系统运行状态</h2><span className="text-xs text-muted-foreground">{health.status === 'HEALTHY' ? '运行正常' : health.status === 'STOPPED' ? '已停止' : health.status === 'NOT_STARTED' ? '尚未启动' : '需要关注'}</span></div><p className="mt-1 text-xs text-muted-foreground">{health.reason}</p></div></div>
+            <details className="mt-3 border-t border-border pt-3"><summary className="cursor-pointer text-xs text-muted-foreground">查看运行详情</summary><div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2"><p>卡住 Job：<span className="font-mono text-slate-200">{health.stuck_jobs}</span></p><p>失败 Job：<span className="font-mono text-slate-200">{health.failed_jobs}</span></p><p>今日 AI 成本：<span className="font-mono text-slate-200">¥{health.today_ai_cost_cny}</span></p><p>Telegram：<span className="text-slate-200">{health.telegram_status === 'HEALTHY' ? '正常' : health.telegram_status === 'NOT_CONFIGURED' ? '未配置' : '暂无数据'}</span></p></div><div className="mt-3 space-y-1">{health.sources.map((source) => <p key={source.source} className="flex justify-between"><span>{source.source}</span><span className={source.status === 'FAILED' ? 'text-red-200' : 'text-slate-200'}>{source.status === 'HEALTHY' ? '正常' : source.status === 'FAILED' ? '失败' : '暂无数据'}</span></p>)}</div></details>
+          </section> : null}
           <ConnectedArchive archive={archive} />
           {telegram ? <section className="rounded-lg border border-border bg-card"><div className="px-4 py-4"><p className="text-xs font-medium text-primary">TELEGRAM · 只读连接状态</p><h2 className="mt-1 text-sm font-semibold">{telegram.status === 'POLLING_VERIFIED' ? '本地轮询已验证' : telegram.status === 'NEEDS_ATTENTION' ? 'Telegram 需要配置' : 'Telegram 尚待验证'}</h2><p className="mt-1 text-xs text-muted-foreground">{telegram.message}</p>{telegram.next_step ? <p className="mt-2 text-xs text-amber-200">下一步：{telegram.next_step}</p> : null}</div><details className="border-t border-border px-4 py-3"><summary className="cursor-pointer text-xs text-muted-foreground">查看连接细节</summary><p className="mt-2 text-xs text-muted-foreground">传输：{telegram.transport_mode === 'LOCAL_POLLING' ? '本地轮询' : telegram.transport_mode === 'WEBHOOK' ? 'Webhook' : '未选择'} · Webhook 已验证：{telegram.webhook_verified ? '是' : '否'}</p></details></section> : null}
         </div>

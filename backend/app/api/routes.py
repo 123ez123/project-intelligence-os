@@ -36,6 +36,8 @@ from app.api.schemas import (
     ReadyResponse,
     ScreeningSummary,
     SettingsResponse,
+    SystemHealthResponse,
+    SystemHealthSourceResponse,
     TelegramWebhookResponse,
     L1QueueResponse,
     L2QueueResponse,
@@ -74,7 +76,7 @@ from app.api.project_queries import (
 )
 from app.core.config import get_settings
 from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
-from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
+from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
 from app.db.session import get_session
 from app.jobs.service import JobIdempotencyConflict, create_job
 from app.content.queries import (
@@ -578,7 +580,58 @@ async def get_settings_workspace(
         latest_failed = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.last_error.is_not(None)).order_by(TelegramOutbox.created_at.desc()).limit(1))
     configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
     state = "POLLING_VERIFIED" if cursor and latest_update and latest_sent else ("CONFIGURED_UNVERIFIED" if configured else "NEEDS_ATTENTION")
-    return SettingsResponse(asset_archive=await get_settings_status(session), telegram={"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False})
+    telegram_response = {"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False}
+    return SettingsResponse(asset_archive=await get_settings_status(session), telegram=telegram_response, system_health=await get_system_health(session))
+
+
+async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
+    """按配置 owner 聚合状态。原始 result/error、Secret、进程信息永远不进入摘要。"""
+    settings = get_settings()
+    owner = await find_owner_by_email(session, settings.app_owner_email)
+    if owner is None:
+        return SystemHealthResponse(status="NOT_STARTED", reason="系统尚未启动", telegram_status="NOT_CONFIGURED")
+    now = datetime.now(timezone.utc)
+    tasks = list(await session.scalars(select(ScheduledTask).where(ScheduledTask.owner_id == owner.id, ScheduledTask.enabled.is_(True))))
+    runtime = await session.scalar(select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner.id))
+    jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id)))
+    stale_before = now - timedelta(seconds=settings.scheduler_poll_seconds * 3)
+    stuck = sum(1 for job in jobs if job.status in {JobStatus.QUEUED, JobStatus.RUNNING} and ((job.heartbeat_at or job.started_at or job.created_at).replace(tzinfo=timezone.utc) < stale_before))
+    failed = sum(1 for job in jobs if job.status == JobStatus.FAILED)
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    cost = sum((Decimal(str(u.actual_cost_cny if u.actual_cost_cny is not None else u.estimated_cost_cny)) for u in await session.scalars(select(ProviderUsage).where(ProviderUsage.user_id == owner.id, ProviderUsage.created_at >= start))), Decimal("0"))
+    telegram_cursor = await session.scalar(select(TelegramPollingCursor).where(TelegramPollingCursor.owner_id == owner.id))
+    telegram_update = await session.scalar(select(TelegramUpdate).where(TelegramUpdate.owner_id == owner.id).order_by(TelegramUpdate.created_at.desc()).limit(1))
+    telegram_sent = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.sent_at.is_not(None)).order_by(TelegramOutbox.sent_at.desc()).limit(1))
+    latest_by_source: dict[str, SystemJob] = {}
+    discovery_jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id, SystemJob.job_type == "DISCOVERY").order_by(SystemJob.created_at.desc())))
+    for job in discovery_jobs:
+        source = str(job.payload.get("source", "unknown")).upper()
+        latest_by_source.setdefault(source, job)
+    sources = []
+    for task in tasks:
+        source = task.source.value
+        job = latest_by_source.get(source)
+        sources.append(SystemHealthSourceResponse(source=source, status="NO_DATA" if job is None else "FAILED" if job.status == JobStatus.FAILED else "HEALTHY", last_activity_at=(job.completed_at or job.started_at or job.created_at) if job else None))
+    heartbeat = runtime.last_heartbeat_at.replace(tzinfo=timezone.utc) if runtime and runtime.last_heartbeat_at.tzinfo is None else (runtime.last_heartbeat_at if runtime else None)
+    stopped = runtime is not None and runtime.stopped_at is not None
+    if not tasks or runtime is None:
+        overall, reason = "NOT_STARTED", "系统尚未启动"
+    elif stopped:
+        overall, reason = "STOPPED", "系统已停止"
+    elif heartbeat is None or heartbeat < stale_before:
+        overall, reason = "ATTENTION", "系统心跳已过期"
+    elif any(item.status == "FAILED" for item in sources) or stuck or failed:
+        overall, reason = "ATTENTION", "部分任务需要关注"
+    else:
+        overall, reason = "HEALTHY", "系统运行正常"
+    configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
+    telegram_status = "HEALTHY" if telegram_cursor and telegram_update and telegram_sent else "NOT_CONFIGURED" if not configured else "NO_DATA"
+    return SystemHealthResponse(status=overall, last_activity_at=heartbeat, reason=reason, sources=sources, stuck_jobs=stuck, failed_jobs=failed, today_ai_cost_cny=cost, telegram_status=telegram_status)
+
+
+@router.get("/api/v1/system-health", response_model=SystemHealthResponse, tags=["system"])
+async def system_health(session: AsyncSession = Depends(get_session)) -> SystemHealthResponse:
+    return await get_system_health(session)
 
 
 @router.get("/api/v1/projects", response_model=ProjectListResponse, tags=["workspace"])

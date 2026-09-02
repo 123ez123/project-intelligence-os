@@ -380,6 +380,16 @@ export type AssetArchiveStatus = {
 
 export type SettingsData = {
   asset_archive: AssetArchiveStatus;
+  system_health: {
+    status: 'HEALTHY' | 'ATTENTION' | 'STOPPED' | 'NOT_STARTED';
+    last_activity_at: string | null;
+    reason: string;
+    sources: { source: string; status: 'HEALTHY' | 'FAILED' | 'NO_DATA'; last_activity_at: string | null }[];
+    stuck_jobs: number;
+    failed_jobs: number;
+    today_ai_cost_cny: string;
+    telegram_status: 'HEALTHY' | 'ATTENTION' | 'NOT_CONFIGURED' | 'NO_DATA';
+  };
   telegram: {
     status: 'CONFIGURED_UNVERIFIED' | 'POLLING_VERIFIED' | 'WEBHOOK_UNVERIFIED' | 'NEEDS_ATTENTION';
     message: string;

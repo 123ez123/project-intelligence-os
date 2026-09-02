@@ -189,6 +189,25 @@ class SettingsResponse(BaseModel):
 
     asset_archive: AssetArchiveStatusResponse
     telegram: "TelegramConnectionStatusResponse"
+    system_health: "SystemHealthResponse"
+
+
+class SystemHealthSourceResponse(BaseModel):
+    source: str
+    status: Literal["HEALTHY", "FAILED", "NO_DATA"]
+    last_activity_at: datetime | None = None
+
+
+class SystemHealthResponse(BaseModel):
+    """系统状态摘要；只允许稳定的结论和聚合数字出 API。"""
+    status: Literal["HEALTHY", "ATTENTION", "STOPPED", "NOT_STARTED"]
+    last_activity_at: datetime | None = None
+    reason: str
+    sources: list[SystemHealthSourceResponse] = Field(default_factory=list)
+    stuck_jobs: int = Field(default=0, ge=0)
+    failed_jobs: int = Field(default=0, ge=0)
+    today_ai_cost_cny: Decimal = Field(default=Decimal("0"), ge=0)
+    telegram_status: Literal["HEALTHY", "ATTENTION", "NOT_CONFIGURED", "NO_DATA"]
 
 
 class TelegramConnectionStatusResponse(BaseModel):
