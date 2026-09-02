@@ -103,7 +103,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 
 # 6. Completed
 
-- Phase 41 已增加 owner 隔离的只读系统状态摘要 API 与 Settings 状态折叠详情：可区分未启动、正常心跳、过期心跳、来源失败和无数据，并聚合安全的 Job/今日成本/Telegram 状态；不返回 Secret、原始错误或运行环境细节。验收报告见 `docs/PHASE_41_SYSTEM_HEALTH_ACCEPTANCE.md`。
+- Phase 41 已增加 owner 隔离的只读系统状态摘要 API 与 Settings 状态折叠详情：可区分未启动、正常心跳、停止、过期心跳、来源失败和无数据，并聚合安全的 Job/今日成本/Telegram 状态；不返回 Secret、原始错误或运行环境细节。独立 PostgreSQL Schema 与桌面/手机真实页面已回验，后端 `186 passed`；没有连接 Phase 30 或调用外部 Provider。验收报告见 `docs/PHASE_41_SYSTEM_HEALTH_ACCEPTANCE.md`。
 
 - 长期愿景、原则、目标体验、V0.1 边界和后续 Agent 入口规则已沉淀。
 - `DESIGN.md` 已锁定高密度专业工作台和 **Complex system, simple surface** 原则。

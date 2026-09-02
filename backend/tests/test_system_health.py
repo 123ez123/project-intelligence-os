@@ -8,13 +8,15 @@ from app.core.enums import JobStatus, JobType, SourceType
 from app.db.models import ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, TelegramPollingCursor, User
 
 
-async def _runtime_case(session, owner, monkeypatch, *, heartbeat, stopped_at=None, latest_status=JobStatus.SUCCEEDED, second_source=True):
+async def _runtime_case(session, owner, monkeypatch, *, heartbeat, stopped_at=None, latest_status=JobStatus.SUCCEEDED, second_source=True, second_source_status=None):
     now = datetime.now(timezone.utc)
     session.add(ScheduledTask(owner_id=owner.id, task_key="github", source=SourceType.GITHUB, interval_seconds=86400, next_run_at=now))
     if second_source:
         session.add(ScheduledTask(owner_id=owner.id, task_key="hn", source=SourceType.HACKER_NEWS, interval_seconds=86400, next_run_at=now))
     session.add(SchedulerRuntime(owner_id=owner.id, instance_id="case", started_at=now, last_heartbeat_at=heartbeat, stopped_at=stopped_at))
     session.add(SystemJob(owner_id=owner.id, job_type=JobType.DISCOVERY, status=latest_status, request_id=f"r-{latest_status}-{heartbeat}", dedupe_key=f"d-{latest_status}-{heartbeat}", payload={"source": "GITHUB"}, completed_at=now))
+    if second_source_status is not None:
+        session.add(SystemJob(owner_id=owner.id, job_type=JobType.DISCOVERY, status=second_source_status, request_id=f"r-hn-{second_source_status}-{heartbeat}", dedupe_key=f"d-hn-{second_source_status}-{heartbeat}", payload={"source": "hacker_news"}, completed_at=now))
     await session.commit()
     monkeypatch.setattr(routes, "get_settings", lambda: Settings(_env_file=None, app_owner_email=owner.email, scheduler_poll_seconds=30))
     return await routes.get_system_health(session)
@@ -32,6 +34,9 @@ async def test_system_health_is_owner_scoped_and_redacted(session, owner, monkey
     ])
     other = User(email="other-health@example.com", display_name="Other")
     session.add(other)
+    await session.flush()
+    session.add(ProviderUsage(user_id=other.id, provider="fake", model="fake", estimated_cost_cny=Decimal("99"), created_at=now))
+    session.add(TelegramPollingCursor(owner_id=other.id, next_offset=42))
     await session.commit()
     monkeypatch.setattr(routes, "get_settings", lambda: Settings(_env_file=None, app_owner_email=owner.email, scheduler_poll_seconds=30))
 
@@ -40,6 +45,7 @@ async def test_system_health_is_owner_scoped_and_redacted(session, owner, monkey
     assert result.status == "HEALTHY"
     assert result.failed_jobs == 1
     assert result.today_ai_cost_cny == Decimal("0.12")
+    assert result.telegram_status == "NOT_CONFIGURED"
     assert "raw secret error" not in body
     assert "hidden" not in body
     assert "private" not in body
@@ -77,15 +83,37 @@ async def test_system_health_stopped_and_stale(session, owner, monkeypatch):
 @pytest.mark.asyncio
 async def test_latest_source_failure_only_and_other_owner_data_is_excluded(session, owner, monkeypatch):
     now = datetime.now(timezone.utc)
-    result = await _runtime_case(session, owner, monkeypatch, heartbeat=now, latest_status=JobStatus.FAILED)
+    result = await _runtime_case(
+        session,
+        owner,
+        monkeypatch,
+        heartbeat=now,
+        latest_status=JobStatus.FAILED,
+        second_source_status=JobStatus.SUCCEEDED,
+    )
     assert result.status == "ATTENTION"
-    assert result.sources[0].status == "FAILED"
-    # 其他 owner 的成本、任务和 Telegram 游标不能穿透摘要。
-    other = User(email="isolated@example.com", display_name="Isolated")
-    session.add(other)
-    await session.flush()
-    session.add(ProviderUsage(user_id=other.id, provider="fake", estimated_cost_cny=Decimal("99")))
-    session.add(TelegramPollingCursor(owner_id=other.id, next_offset=42))
-    await session.commit()
+    assert {item.source: item.status for item in result.sources} == {
+        "GITHUB": "FAILED",
+        "HACKER_NEWS": "HEALTHY",
+    }
     assert result.today_ai_cost_cny == Decimal("0")
     assert result.telegram_status == "NOT_CONFIGURED"
+
+
+@pytest.mark.asyncio
+async def test_fresh_running_job_heartbeat_is_not_marked_stuck(session, owner, monkeypatch):
+    now = datetime.now(timezone.utc)
+    result = await _runtime_case(session, owner, monkeypatch, heartbeat=now, second_source=False)
+    session.add(SystemJob(
+        owner_id=owner.id,
+        job_type=JobType.RESEARCH,
+        status=JobStatus.RUNNING,
+        request_id="fresh-running",
+        dedupe_key="fresh-running",
+        created_at=now - timedelta(hours=1),
+        started_at=now - timedelta(hours=1),
+        heartbeat_at=now,
+    ))
+    await session.commit()
+    result = await routes.get_system_health(session)
+    assert result.stuck_jobs == 0

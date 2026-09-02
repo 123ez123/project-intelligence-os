@@ -602,7 +602,12 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
     runtime = await session.scalar(select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner.id))
     stale_before = now - timedelta(seconds=settings.scheduler_poll_seconds * 3)
     # 只让当前卡住的任务影响总状态；失败数限定为近 7 天，避免历史失败永久污染结论。
-    stuck = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)), SystemJob.created_at < stale_before)) or 0)
+    last_job_activity = func.coalesce(
+        SystemJob.heartbeat_at,
+        SystemJob.started_at,
+        SystemJob.created_at,
+    )
+    stuck = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)), last_job_activity < stale_before)) or 0)
     failed = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status == JobStatus.FAILED, SystemJob.created_at >= now - timedelta(days=7))) or 0)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     cost = sum((Decimal(str(u.actual_cost_cny if u.actual_cost_cny is not None else u.estimated_cost_cny)) for u in await session.scalars(select(ProviderUsage).where(ProviderUsage.user_id == owner.id, ProviderUsage.created_at >= start))), Decimal("0"))
@@ -610,7 +615,11 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
     telegram_update = await session.scalar(select(TelegramUpdate).where(TelegramUpdate.owner_id == owner.id).order_by(TelegramUpdate.created_at.desc()).limit(1))
     telegram_sent = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.sent_at.is_not(None)).order_by(TelegramOutbox.sent_at.desc()).limit(1))
     latest_by_source: dict[str, SystemJob] = {}
-    discovery_jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id, SystemJob.job_type == JobType.DISCOVERY).order_by(SystemJob.created_at.desc()).limit(100)))
+    discovery_jobs = list(await session.scalars(select(SystemJob).where(
+        SystemJob.owner_id == owner.id,
+        SystemJob.job_type == JobType.DISCOVERY,
+        SystemJob.status.in_((JobStatus.SUCCEEDED, JobStatus.FAILED)),
+    ).order_by(SystemJob.created_at.desc()).limit(100)))
     for job in discovery_jobs:
         source = str(job.payload.get("source", "unknown")).upper()
         latest_by_source.setdefault(source, job)
