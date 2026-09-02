@@ -1,12 +1,12 @@
 """只读系统健康聚合；Web 与 Telegram 共用，避免两套状态判定。"""
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.schemas import SystemHealthResponse, SystemHealthSourceResponse
 from app.core.config import Settings
 from app.core.enums import JobStatus, JobType, ContentDraftStatus
 from app.db.models import ContentDraft
@@ -18,11 +18,32 @@ from app.db.models import (
 from app.users.service import find_owner_by_email
 
 
-async def get_system_health(session: AsyncSession, *, settings: Settings, owner_id: str | None = None) -> SystemHealthResponse:
+@dataclass(frozen=True)
+class SystemHealthSourceSummary:
+    source: str
+    status: str
+    last_activity_at: datetime | None
+
+
+@dataclass(frozen=True)
+class SystemHealthSummary:
+    status: str
+    last_activity_at: datetime | None
+    reason: str
+    sources: tuple[SystemHealthSourceSummary, ...]
+    stuck_jobs: int
+    failed_jobs: int
+    waiting_approval: int
+    pending_review: int
+    today_ai_cost_cny: Decimal
+    telegram_status: str
+
+
+async def get_system_health(session: AsyncSession, *, settings: Settings, owner_id: str | None = None) -> SystemHealthSummary:
     """只输出稳定结论和聚合数字，不泄露原始错误、凭据、进程信息或路径。"""
     owner = await session.get(User, owner_id) if owner_id else await find_owner_by_email(session, settings.app_owner_email)
     if owner is None:
-        return SystemHealthResponse(status="NOT_STARTED", reason="系统尚未启动", telegram_status="NOT_CONFIGURED")
+        return SystemHealthSummary("NOT_STARTED", None, "系统尚未启动", (), 0, 0, 0, 0, Decimal("0"), "NOT_CONFIGURED")
     now = datetime.now(timezone.utc)
     tasks = list(await session.scalars(select(ScheduledTask).where(ScheduledTask.owner_id == owner.id, ScheduledTask.enabled.is_(True))))
     runtime = await session.scalar(select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner.id))
@@ -40,7 +61,7 @@ async def get_system_health(session: AsyncSession, *, settings: Settings, owner_
     jobs = await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id, SystemJob.job_type == JobType.DISCOVERY, SystemJob.status.in_((JobStatus.SUCCEEDED, JobStatus.FAILED))).order_by(SystemJob.created_at.desc()).limit(100))
     for job in jobs:
         latest.setdefault(str(job.payload.get("source", "unknown")).upper(), job)
-    sources = [SystemHealthSourceResponse(source=task.source.value, status="NO_DATA" if latest.get(task.source.value) is None else "FAILED" if latest[task.source.value].status == JobStatus.FAILED else "HEALTHY", last_activity_at=((latest[task.source.value].completed_at or latest[task.source.value].started_at or latest[task.source.value].created_at) if latest.get(task.source.value) else None)) for task in tasks]
+    sources = tuple(SystemHealthSourceSummary(source=task.source.value, status="NO_DATA" if latest.get(task.source.value) is None else "FAILED" if latest[task.source.value].status == JobStatus.FAILED else "HEALTHY", last_activity_at=((latest[task.source.value].completed_at or latest[task.source.value].started_at or latest[task.source.value].created_at) if latest.get(task.source.value) else None)) for task in tasks)
     # SQLite 会把带时区时间读成 naive；统一成 UTC 后再比较，兼容 PostgreSQL/SQLite 测试库。
     heartbeat = runtime.last_heartbeat_at if runtime else None
     if heartbeat is not None and heartbeat.tzinfo is None:
@@ -60,4 +81,4 @@ async def get_system_health(session: AsyncSession, *, settings: Settings, owner_
     telegram_status = "HEALTHY" if cursor and update and sent else "NOT_CONFIGURED" if not configured else "NO_DATA"
     waiting_approval = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status == JobStatus.WAITING_APPROVAL)) or 0)
     pending_review = int(await session.scalar(select(func.count(ContentDraft.id)).where(ContentDraft.owner_id == owner.id, ContentDraft.status == ContentDraftStatus.DRAFT)) or 0)
-    return SystemHealthResponse(status=overall, last_activity_at=heartbeat, reason=reason, sources=sources, stuck_jobs=stuck, failed_jobs=failed, waiting_approval=waiting_approval, pending_review=pending_review, today_ai_cost_cny=cost, telegram_status=telegram_status)
+    return SystemHealthSummary(overall, heartbeat, reason, sources, stuck, failed, waiting_approval, pending_review, cost, telegram_status)

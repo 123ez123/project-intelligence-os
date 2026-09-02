@@ -1,5 +1,6 @@
 import secrets
 from dataclasses import dataclass
+from datetime import timezone
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -34,6 +35,17 @@ class TelegramIngestResult:
     update_record_id: str
     reused: bool
     intent: TelegramIntent | None
+
+
+def _format_status_time(value) -> str:
+    if value is None:
+        return "暂无活动"
+    normalized = value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+    return normalized.strftime("%Y-%m-%d %H:%M UTC")
+
+
+def _source_label(source: str) -> str:
+    return {"GITHUB": "GitHub", "HACKER_NEWS": "Hacker News", "REDDIT": "Reddit"}.get(source, source)
 
 
 def verify_webhook_secret(received: str | None, expected: str) -> None:
@@ -103,14 +115,10 @@ async def _handle_intent(
 
     if parsed.intent == TelegramIntent.SYSTEM_STATUS:
         health = await get_system_health(session, settings=get_settings(), owner_id=owner_id)
-        text = (
-            f"系统状态：{health.reason}\n"
-            f"最近活动：{health.last_activity_at or '暂无'}\n"
-            f"来源：" + "、".join(f"{item.source} {item.status}" for item in health.sources) + "\n"
-            f"卡住 Job：{health.stuck_jobs}\n失败 Job：{health.failed_jobs}\n"
-            f"待批准：{health.waiting_approval}\n待审核：{health.pending_review}\n"
-            f"今日 AI 成本：¥{health.today_ai_cost_cny}"
-        )
+        source_text = "、".join(f"{_source_label(item.source)} {'正常' if item.status == 'HEALTHY' else '失败' if item.status == 'FAILED' else '暂无数据'}" for item in health.sources) or "暂无数据"
+        text = (f"系统状态：{health.reason}\n最近活动：{_format_status_time(health.last_activity_at)}\n来源：{source_text}\n"
+                f"卡住 Job：{health.stuck_jobs} · 失败 Job：{health.failed_jobs}\n"
+                f"待批准：{health.waiting_approval} · 待审核：{health.pending_review}\n今日 AI 成本：¥{health.today_ai_cost_cny}")
         return {
             "outbox_id": await _reply(
                 session,

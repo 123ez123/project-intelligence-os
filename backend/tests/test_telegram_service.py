@@ -5,21 +5,31 @@ import pytest
 from sqlalchemy import func, select
 
 from app.core.enums import (
+    ContentChannel,
+    ContentQualityStatus,
+    ContentDraftStatus,
     JobType,
+    JobStatus,
     ProjectStatus,
     ScreeningDecision,
     TelegramIntent,
     TelegramOutboxStatus,
 )
+from app.core.config import Settings
 from app.db.models import (
     Project,
+    ContentDraft,
     ProjectMetricSnapshot,
     ProjectScreening,
     SystemJob,
     TelegramDigest,
     TelegramOutbox,
     TelegramUpdate,
+    ProviderUsage,
+    ScheduledTask,
+    SchedulerRuntime,
     TestRun as DbTestRun,
+    User,
 )
 from app.jobs.service import create_job
 from app.telegram_bot.digest import ensure_daily_digest
@@ -237,6 +247,49 @@ async def test_test_command_queues_l1_without_running_code(session, owner):
     )
     assert reply is not None
     assert "不安装或运行任何项目代码" in reply.text
+
+
+@pytest.mark.asyncio
+async def test_status_is_real_owner_scoped_summary_and_duplicate_safe(session, owner, monkeypatch):
+    now = datetime.now(timezone.utc)
+    session.add_all([
+        ScheduledTask(owner_id=owner.id, task_key=source.lower(), source=source, interval_seconds=86400, next_run_at=now)
+        for source in ("GITHUB", "HACKER_NEWS", "REDDIT")
+    ])
+    session.add(SchedulerRuntime(owner_id=owner.id, instance_id="phase42-test", started_at=now, last_heartbeat_at=now))
+    for source, status in (("GITHUB", JobStatus.SUCCEEDED), ("HACKER_NEWS", JobStatus.SUCCEEDED), ("REDDIT", JobStatus.FAILED)):
+        session.add(SystemJob(owner_id=owner.id, job_type=JobType.DISCOVERY, status=status, request_id=f"status-{source}", dedupe_key=f"status-{source}", payload={"source": source}, completed_at=now))
+    session.add(SystemJob(owner_id=owner.id, job_type=JobType.RESEARCH, status=JobStatus.WAITING_APPROVAL, request_id="status-wait", dedupe_key="status-wait", payload={}))
+    session.add(ProviderUsage(user_id=owner.id, provider="fake", model="fake", estimated_cost_cny=Decimal("0.12"), created_at=now))
+    other = User(email="status-other@example.com", display_name="Other")
+    session.add(other)
+    await session.flush()
+    session.add_all([
+        ProviderUsage(user_id=other.id, provider="fake", estimated_cost_cny=Decimal("99"), created_at=now),
+        SystemJob(owner_id=other.id, job_type=JobType.RESEARCH, status=JobStatus.FAILED, request_id="other-status", dedupe_key="other-status", payload={"secret": "private-token"}, error_message="raw/path"),
+    ])
+    await session.commit()
+    monkeypatch.setattr("app.telegram_bot.service.get_settings", lambda: Settings(_env_file=None, app_owner_email=owner.email, telegram_bot_token="configured", telegram_allowed_chat_id="123"))
+    kwargs = {"payload": update_payload(2001, "/status"), "raw_payload": {"token": "private-token", "path": "/Users/private"}, "allowed_chat_id": "123", "owner_email": owner.email, "owner_display_name": owner.display_name, "daily_budget_cny": Decimal("10"), "research_reserve_cny": Decimal("1.5")}
+    first = await ingest_update(session, **kwargs)
+    second = await ingest_update(session, **kwargs)
+    reply = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.update_record_id == first.update_record_id))
+    assert second.reused is True and reply is not None
+    assert "GitHub 正常" in reply.text and "Hacker News 正常" in reply.text and "Reddit 失败" in reply.text
+    assert "UTC" in reply.text and "GITHUB HEALTHY" not in reply.text
+    assert "private-token" not in reply.text and "/Users/private" not in reply.text and "raw/path" not in reply.text
+    assert await session.scalar(select(func.count(TelegramUpdate.id))) == 1
+    assert await session.scalar(select(func.count(TelegramOutbox.id))) == 1
+    assert "待批准：1" in reply.text
+
+
+@pytest.mark.asyncio
+async def test_help_is_short_and_keeps_common_commands(session, owner):
+    result = await ingest_update(session, payload=update_payload(2002, "/help"), raw_payload={}, allowed_chat_id="123", owner_email=owner.email, owner_display_name=owner.display_name, daily_budget_cny=Decimal("10"), research_reserve_cny=Decimal("1.5"))
+    reply = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.update_record_id == result.update_record_id))
+    assert reply is not None
+    assert "/top5" in reply.text and "/status" in reply.text and "发送 GitHub URL" in reply.text
+    assert len(reply.text) < 300 and "按钮" not in reply.text
 
 
 class FakeTelegramClient:
