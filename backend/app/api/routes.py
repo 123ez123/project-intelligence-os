@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from fastapi.responses import Response
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.schemas import (
@@ -75,7 +75,7 @@ from app.api.project_queries import (
     list_project_views,
 )
 from app.core.config import get_settings
-from app.core.enums import GeneratedAssetStatus, JobStatus, PersonaSuggestionStatus, ProjectStatus
+from app.core.enums import GeneratedAssetStatus, JobStatus, JobType, PersonaSuggestionStatus, ProjectStatus
 from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
 from app.db.session import get_session
 from app.jobs.service import JobIdempotencyConflict, create_job
@@ -123,6 +123,13 @@ from app.storage.queries import load_asset_archive_status
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _utc(value: datetime | None) -> datetime | None:
+    """数据库测试夹具可能给 naive 时间；统一按 UTC 解释，aware 时间只做时区转换。"""
+    if value is None:
+        return None
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
 
 
 def _require_image_configuration(settings) -> None:
@@ -593,17 +600,17 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
     now = datetime.now(timezone.utc)
     tasks = list(await session.scalars(select(ScheduledTask).where(ScheduledTask.owner_id == owner.id, ScheduledTask.enabled.is_(True))))
     runtime = await session.scalar(select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner.id))
-    jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id)))
     stale_before = now - timedelta(seconds=settings.scheduler_poll_seconds * 3)
-    stuck = sum(1 for job in jobs if job.status in {JobStatus.QUEUED, JobStatus.RUNNING} and ((job.heartbeat_at or job.started_at or job.created_at).replace(tzinfo=timezone.utc) < stale_before))
-    failed = sum(1 for job in jobs if job.status == JobStatus.FAILED)
+    # 只让当前卡住的任务影响总状态；失败数限定为近 7 天，避免历史失败永久污染结论。
+    stuck = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)), SystemJob.created_at < stale_before)) or 0)
+    failed = int(await session.scalar(select(func.count(SystemJob.id)).where(SystemJob.owner_id == owner.id, SystemJob.status == JobStatus.FAILED, SystemJob.created_at >= now - timedelta(days=7))) or 0)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     cost = sum((Decimal(str(u.actual_cost_cny if u.actual_cost_cny is not None else u.estimated_cost_cny)) for u in await session.scalars(select(ProviderUsage).where(ProviderUsage.user_id == owner.id, ProviderUsage.created_at >= start))), Decimal("0"))
     telegram_cursor = await session.scalar(select(TelegramPollingCursor).where(TelegramPollingCursor.owner_id == owner.id))
     telegram_update = await session.scalar(select(TelegramUpdate).where(TelegramUpdate.owner_id == owner.id).order_by(TelegramUpdate.created_at.desc()).limit(1))
     telegram_sent = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.sent_at.is_not(None)).order_by(TelegramOutbox.sent_at.desc()).limit(1))
     latest_by_source: dict[str, SystemJob] = {}
-    discovery_jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id, SystemJob.job_type == "DISCOVERY").order_by(SystemJob.created_at.desc())))
+    discovery_jobs = list(await session.scalars(select(SystemJob).where(SystemJob.owner_id == owner.id, SystemJob.job_type == JobType.DISCOVERY).order_by(SystemJob.created_at.desc()).limit(100)))
     for job in discovery_jobs:
         source = str(job.payload.get("source", "unknown")).upper()
         latest_by_source.setdefault(source, job)
@@ -612,7 +619,7 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
         source = task.source.value
         job = latest_by_source.get(source)
         sources.append(SystemHealthSourceResponse(source=source, status="NO_DATA" if job is None else "FAILED" if job.status == JobStatus.FAILED else "HEALTHY", last_activity_at=(job.completed_at or job.started_at or job.created_at) if job else None))
-    heartbeat = runtime.last_heartbeat_at.replace(tzinfo=timezone.utc) if runtime and runtime.last_heartbeat_at.tzinfo is None else (runtime.last_heartbeat_at if runtime else None)
+    heartbeat = _utc(runtime.last_heartbeat_at) if runtime else None
     stopped = runtime is not None and runtime.stopped_at is not None
     if not tasks or runtime is None:
         overall, reason = "NOT_STARTED", "系统尚未启动"
@@ -620,7 +627,7 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
         overall, reason = "STOPPED", "系统已停止"
     elif heartbeat is None or heartbeat < stale_before:
         overall, reason = "ATTENTION", "系统心跳已过期"
-    elif any(item.status == "FAILED" for item in sources) or stuck or failed:
+    elif any(item.status == "FAILED" for item in sources) or stuck:
         overall, reason = "ATTENTION", "部分任务需要关注"
     else:
         overall, reason = "HEALTHY", "系统运行正常"

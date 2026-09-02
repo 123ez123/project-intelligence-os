@@ -5,7 +5,19 @@ import pytest
 from app.api import routes
 from app.core.config import Settings
 from app.core.enums import JobStatus, JobType, SourceType
-from app.db.models import ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, User
+from app.db.models import ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, TelegramPollingCursor, User
+
+
+async def _runtime_case(session, owner, monkeypatch, *, heartbeat, stopped_at=None, latest_status=JobStatus.SUCCEEDED, second_source=True):
+    now = datetime.now(timezone.utc)
+    session.add(ScheduledTask(owner_id=owner.id, task_key="github", source=SourceType.GITHUB, interval_seconds=86400, next_run_at=now))
+    if second_source:
+        session.add(ScheduledTask(owner_id=owner.id, task_key="hn", source=SourceType.HACKER_NEWS, interval_seconds=86400, next_run_at=now))
+    session.add(SchedulerRuntime(owner_id=owner.id, instance_id="case", started_at=now, last_heartbeat_at=heartbeat, stopped_at=stopped_at))
+    session.add(SystemJob(owner_id=owner.id, job_type=JobType.DISCOVERY, status=latest_status, request_id=f"r-{latest_status}-{heartbeat}", dedupe_key=f"d-{latest_status}-{heartbeat}", payload={"source": "GITHUB"}, completed_at=now))
+    await session.commit()
+    monkeypatch.setattr(routes, "get_settings", lambda: Settings(_env_file=None, app_owner_email=owner.email, scheduler_poll_seconds=30))
+    return await routes.get_system_health(session)
 
 
 @pytest.mark.asyncio
@@ -25,7 +37,7 @@ async def test_system_health_is_owner_scoped_and_redacted(session, owner, monkey
 
     result = await routes.get_system_health(session)
     body = result.model_dump_json()
-    assert result.status == "ATTENTION"
+    assert result.status == "HEALTHY"
     assert result.failed_jobs == 1
     assert result.today_ai_cost_cny == Decimal("0.12")
     assert "raw secret error" not in body
@@ -39,3 +51,41 @@ async def test_system_health_distinguishes_not_started(session, monkeypatch):
     result = await routes.get_system_health(session)
     assert result.status == "NOT_STARTED"
     assert result.reason == "系统尚未启动"
+
+
+@pytest.mark.asyncio
+async def test_system_health_healthy_and_no_data_source(session, owner, monkeypatch):
+    result = await _runtime_case(session, owner, monkeypatch, heartbeat=datetime.now(timezone.utc))
+    assert result.status == "HEALTHY"
+    assert {item.source: item.status for item in result.sources} == {"GITHUB": "HEALTHY", "HACKER_NEWS": "NO_DATA"}
+
+
+@pytest.mark.asyncio
+async def test_system_health_stopped_and_stale(session, owner, monkeypatch):
+    now = datetime.now(timezone.utc)
+    stopped = await _runtime_case(session, owner, monkeypatch, heartbeat=now, stopped_at=now)
+    assert stopped.status == "STOPPED"
+    # 使用新的 owner，避免同一测试库的 runtime 唯一约束冲突。
+    other = User(email="stale@example.com", display_name="Stale")
+    session.add(other)
+    await session.commit()
+    stale = await _runtime_case(session, other, monkeypatch, heartbeat=now - timedelta(minutes=5), second_source=False)
+    assert stale.status == "ATTENTION"
+    assert stale.reason == "系统心跳已过期"
+
+
+@pytest.mark.asyncio
+async def test_latest_source_failure_only_and_other_owner_data_is_excluded(session, owner, monkeypatch):
+    now = datetime.now(timezone.utc)
+    result = await _runtime_case(session, owner, monkeypatch, heartbeat=now, latest_status=JobStatus.FAILED)
+    assert result.status == "ATTENTION"
+    assert result.sources[0].status == "FAILED"
+    # 其他 owner 的成本、任务和 Telegram 游标不能穿透摘要。
+    other = User(email="isolated@example.com", display_name="Isolated")
+    session.add(other)
+    await session.flush()
+    session.add(ProviderUsage(user_id=other.id, provider="fake", estimated_cost_cny=Decimal("99")))
+    session.add(TelegramPollingCursor(owner_id=other.id, next_offset=42))
+    await session.commit()
+    assert result.today_ai_cost_cny == Decimal("0")
+    assert result.telegram_status == "NOT_CONFIGURED"
