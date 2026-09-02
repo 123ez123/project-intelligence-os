@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     telegram_api_base_url: str = "https://api.telegram.org"
     telegram_request_timeout_seconds: int = Field(default=15, ge=1, le=120)
     telegram_max_retries: int = Field(default=1, ge=0, le=3)
+    # 默认关闭：只有三项条件都明确满足时，Scheduler 才会创建并发送日报。
+    # 时间固定按 Asia/Shanghai 解释，避免服务器 UTC 日期与用户当天不一致。
+    telegram_daily_digest_enabled: bool = False
+    telegram_daily_digest_time: str = Field(default="09:00", pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 
     # L2 默认关闭浮动镜像：只有显式配置了 sha256 镜像时才能运行。
     # 这样不会因为一个 tag 在远端被替换，就悄悄改变沙箱环境。

@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.core.enums import (
     JobType,
@@ -132,6 +133,60 @@ async def test_digest_only_uses_screened_relevant_projects_and_keeps_top_five(se
     assert "example/repo-6" not in result.digest.digest_text
     assert "example/repo-1" in result.digest.digest_text
     assert result.outbox.status == TelegramOutboxStatus.PENDING
+
+
+@pytest.mark.asyncio
+async def test_daily_digest_recovers_from_concurrent_unique_conflict(session, owner, monkeypatch):
+    """模拟另一个 Scheduler 先提交同日日报后的数据库唯一键竞争。"""
+
+    target_date = date(2026, 8, 31)
+    winner_outbox = TelegramOutbox(
+        owner_id=owner.id,
+        chat_id="123",
+        dedupe_key=f"telegram:digest:{owner.id}:123:{target_date.isoformat()}",
+        text="winner",
+    )
+    session.add(winner_outbox)
+    await session.flush()
+    winner = TelegramDigest(
+        owner_id=owner.id,
+        chat_id="123",
+        digest_date=target_date,
+        project_ids=[],
+        digest_text="winner",
+        outbox_id=winner_outbox.id,
+    )
+    session.add(winner)
+    await session.commit()
+
+    original_scalar = session.scalar
+    scalar_calls = 0
+
+    async def scalar_after_race(statement, *args, **kwargs):
+        nonlocal scalar_calls
+        scalar_calls += 1
+        # 第一个读取模拟两方都还没看到对方提交；随后回读真正赢家。
+        if scalar_calls == 1:
+            return None
+        return await original_scalar(statement, *args, **kwargs)
+
+    async def unique_conflict(*args, **kwargs):
+        raise IntegrityError("INSERT telegram_digests", {}, RuntimeError("unique conflict"))
+
+    monkeypatch.setattr(session, "scalar", scalar_after_race)
+    monkeypatch.setattr(session, "flush", unique_conflict)
+
+    result = await ensure_daily_digest(
+        session,
+        owner_id=owner.id,
+        chat_id="123",
+        digest_date=target_date,
+    )
+
+    assert result.created is False
+    assert result.digest.id == winner.id
+    assert result.outbox.id == winner_outbox.id
+    assert await session.scalar(select(func.count(TelegramDigest.id))) == 1
 
 
 @pytest.mark.asyncio

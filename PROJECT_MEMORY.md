@@ -101,6 +101,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - 真实 PostgreSQL `alembic check` 暴露 `ScheduledTask` ORM 遗漏 `ck_scheduled_tasks_interval` 的 Schema 漂移；已保留数据库安全约束并补齐模型/回归测试。最小业务闭环验证两个 owner 的 Project/Job 互不可见，后端全量 `166 passed`，前端 Lint/生产构建通过。
 - Phase 31 未触碰 Scheduler 合同，在独立 Worktree 与独立开发 PostgreSQL 库中补强 L2 的运行期多次采样、Docker `State` / `HostConfig` 回验和稳定 Evidence；后端全量测试为 `169 passed`。固定基础镜像未预加载，所以没有把真实 OOM、PID、超时或超输出触发写成已验证。
 - Phase 42 在独立 Worktree 收口 Telegram 遥控：新增 `/top5`，`/status` 与 Settings API 共用只读系统健康聚合，HELP 改为常用命令短文案，并保留待批准/待审核真实计数；后端全量 `189 passed`，独立 PostgreSQL 从 base 升级至 head 且 `alembic check` 无漂移。真实 Telegram、外部 Provider 和 Phase 30 运行实例均未连接。
+- Phase 43 已补齐默认关闭的每日 Telegram Top 5 Scheduler 闭环：仅在显式开关、bot token 和 allowed chat id 都存在、且到达可配置的上海时间后，才复用每日 Digest 唯一约束和受限 Outbox 发送当天日报。重复 tick、重启与并发竞争都由每日 Digest/Outbox 唯一键和事务回读收敛；Scheduler 只发送目标 Outbox，不会误发其他待发消息。Settings 的 Telegram 折叠详情只显示安全状态，不显示 Secret、chat id、数据库 URL、原始错误、PID 或路径。自动测试使用 Fake Provider/时钟，后端全量 `196 passed`；未调用真实 Telegram、DeepSeek、RunningHub、GitHub 或 Phase 30。
 
 # 6. Completed
 

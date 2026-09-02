@@ -223,6 +223,8 @@ class TelegramConnectionStatusResponse(BaseModel):
     latest_outbox_success_at: datetime | None = None
     latest_outbox_failure_at: datetime | None = None
     webhook_verified: bool
+    daily_digest_status: Literal["DISABLED", "NOT_CONFIGURED", "SCHEDULED", "SENT", "ATTENTION"]
+    daily_digest_message: str
 
 
 class TelegramWebhookResponse(BaseModel):

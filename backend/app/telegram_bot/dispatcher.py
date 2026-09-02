@@ -1,3 +1,4 @@
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -26,12 +27,17 @@ async def dispatch_pending_outbox(
     client: TelegramBotClient,
     limit: int = 20,
     max_attempts: int = 3,
+    outbox_ids: Collection[str] | None = None,
 ) -> DispatchSummary:
+    query = select(TelegramOutbox).where(TelegramOutbox.status == TelegramOutboxStatus.PENDING)
+    # Scheduler 只能触碰自己刚确认的日报，绝不顺手发送其他待发消息。
+    if outbox_ids is not None:
+        if not outbox_ids:
+            return DispatchSummary(sent=0, failed=0, deferred=0)
+        query = query.where(TelegramOutbox.id.in_(outbox_ids))
     records = list(
         await session.scalars(
-            select(TelegramOutbox)
-            .where(TelegramOutbox.status == TelegramOutboxStatus.PENDING)
-            .order_by(TelegramOutbox.created_at.asc())
+            query.order_by(TelegramOutbox.created_at.asc())
             .limit(limit)
         )
     )

@@ -45,6 +45,7 @@ from app.infra.readiness import collect_readiness
 from app.infra.deployment_readiness import collect_deployment_readiness
 from app.discovery.worker import process_discovery_jobs
 from app.scheduler.service import ensure_discovery_schedules, enqueue_due_schedules
+from app.scheduler.telegram_digest import run_daily_telegram_digest
 from app.scheduler.runtime import (
     SchedulerAlreadyRunning,
     claim_scheduler_runtime,
@@ -713,9 +714,15 @@ async def _run_scheduler_cycle(*, process_limit: int, process_jobs: bool = True)
                 settings=settings,
                 limit=process_limit,
             )
+        telegram_daily_digest = await run_daily_telegram_digest(
+            session,
+            owner_id=owner.id,
+            settings=settings,
+        )
     summary = {
         "scheduler": tick.__dict__,
         "worker": worker.__dict__ if worker is not None else None,
+        "telegram_daily_digest": telegram_daily_digest.__dict__,
     }
     return summary, 0 if tick.failed_count == 0 else 1
 

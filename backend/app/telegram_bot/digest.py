@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.project_queries import ProjectView, list_project_views
@@ -89,15 +90,43 @@ async def ensure_daily_digest(
         project_ids=[view.project.id for view in top],
         digest_text=text,
     )
-    session.add(digest)
-    await session.flush()
-    outbox = await queue_outbox(
-        session,
-        owner_id=owner_id,
-        chat_id=chat_id,
-        dedupe_key=f"telegram:digest:{owner_id}:{chat_id}:{target_date.isoformat()}",
-        text=text,
-    )
-    digest.outbox_id = outbox.id
-    await session.commit()
-    return DigestResult(digest=digest, outbox=outbox, created=True)
+    try:
+        # 用 savepoint 承接 PostgreSQL 的唯一约束竞争：两个 Scheduler 同时到点时，
+        # 输的一方回读赢家的日报，而不是重复创建或让外层事务失效。
+        async with session.begin_nested():
+            session.add(digest)
+            await session.flush()
+            outbox = await queue_outbox(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                dedupe_key=f"telegram:digest:{owner_id}:{chat_id}:{target_date.isoformat()}",
+                text=text,
+            )
+            digest.outbox_id = outbox.id
+        await session.commit()
+        return DigestResult(digest=digest, outbox=outbox, created=True)
+    except IntegrityError:
+        # 仅恢复本日日报唯一键的并发竞争；其他数据库错误仍应由调用方看到。
+        await session.rollback()
+        existing = await session.scalar(
+            select(TelegramDigest).where(
+                TelegramDigest.owner_id == owner_id,
+                TelegramDigest.chat_id == chat_id,
+                TelegramDigest.digest_date == target_date,
+            )
+        )
+        if existing is None:
+            raise
+        outbox = await session.get(TelegramOutbox, existing.outbox_id) if existing.outbox_id else None
+        if outbox is None:
+            outbox = await queue_outbox(
+                session,
+                owner_id=owner_id,
+                chat_id=chat_id,
+                dedupe_key=f"telegram:digest:{owner_id}:{chat_id}:{target_date.isoformat()}",
+                text=existing.digest_text,
+            )
+            existing.outbox_id = outbox.id
+            await session.commit()
+        return DigestResult(digest=existing, outbox=outbox, created=False)

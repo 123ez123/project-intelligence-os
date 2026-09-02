@@ -402,6 +402,8 @@ export type SettingsData = {
     latest_outbox_success_at: string | null;
     latest_outbox_failure_at: string | null;
     webhook_verified: boolean;
+    daily_digest_status: 'DISABLED' | 'NOT_CONFIGURED' | 'SCHEDULED' | 'SENT' | 'ATTENTION';
+    daily_digest_message: string;
   };
 };
 

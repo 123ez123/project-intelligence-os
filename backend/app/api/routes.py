@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 from decimal import Decimal
 
@@ -76,8 +77,8 @@ from app.api.project_queries import (
 )
 from app.system_health.service import get_system_health as aggregate_system_health
 from app.core.config import get_settings
-from app.core.enums import GeneratedAssetStatus, JobStatus, JobType, PersonaSuggestionStatus, ProjectStatus
-from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
+from app.core.enums import GeneratedAssetStatus, JobStatus, JobType, PersonaSuggestionStatus, ProjectStatus, TelegramOutboxStatus
+from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, SystemJob, TestRun, TelegramDigest, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
 from app.db.session import get_session
 from app.jobs.service import JobIdempotencyConflict, create_job
 from app.content.queries import (
@@ -573,15 +574,36 @@ async def get_settings_workspace(
 
     settings = get_settings()
     owner = await find_owner_by_email(session, settings.app_owner_email)
-    cursor = latest_update = latest_sent = latest_failed = None
+    cursor = latest_update = latest_sent = latest_failed = daily_digest = None
     if owner is not None:
         cursor = await session.scalar(select(TelegramPollingCursor).where(TelegramPollingCursor.owner_id == owner.id))
         latest_update = await session.scalar(select(TelegramUpdate).where(TelegramUpdate.owner_id == owner.id).order_by(TelegramUpdate.created_at.desc()).limit(1))
         latest_sent = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.sent_at.is_not(None)).order_by(TelegramOutbox.sent_at.desc()).limit(1))
         latest_failed = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.last_error.is_not(None)).order_by(TelegramOutbox.created_at.desc()).limit(1))
+        daily_digest = await session.scalar(
+            select(TelegramDigest).where(
+                TelegramDigest.owner_id == owner.id,
+                TelegramDigest.chat_id == settings.telegram_allowed_chat_id,
+                TelegramDigest.digest_date == datetime.now(ZoneInfo("Asia/Shanghai")).date(),
+            )
+        ) if settings.telegram_allowed_chat_id else None
     configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
     state = "POLLING_VERIFIED" if cursor and latest_update and latest_sent else ("CONFIGURED_UNVERIFIED" if configured else "NEEDS_ATTENTION")
-    telegram_response = {"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False}
+    if not settings.telegram_daily_digest_enabled:
+        daily_status, daily_message = "DISABLED", "每日 Top 5 自动发送已关闭。"
+    elif not configured:
+        daily_status, daily_message = "NOT_CONFIGURED", "自动日报已开启，但 Telegram 凭据或 chat id 不完整。"
+    elif daily_digest is None:
+        daily_status, daily_message = "SCHEDULED", f"每日 Top 5 已开启，将按上海时间 {settings.telegram_daily_digest_time} 处理。"
+    else:
+        digest_outbox = await session.get(TelegramOutbox, daily_digest.outbox_id) if daily_digest.outbox_id else None
+        if digest_outbox and digest_outbox.status == TelegramOutboxStatus.SENT:
+            daily_status, daily_message = "SENT", "今日 Top 5 已发送。"
+        elif digest_outbox and digest_outbox.status == TelegramOutboxStatus.FAILED:
+            daily_status, daily_message = "ATTENTION", "今日 Top 5 发送已停止重试，需要关注。"
+        else:
+            daily_status, daily_message = "SCHEDULED", "今日 Top 5 已排队，等待受控发送。"
+    telegram_response = {"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False, "daily_digest_status": daily_status, "daily_digest_message": daily_message}
     return SettingsResponse(asset_archive=await get_settings_status(session), telegram=telegram_response, system_health=await get_system_health(session))
 
 

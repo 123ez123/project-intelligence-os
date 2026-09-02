@@ -62,6 +62,27 @@ async def test_system_health_distinguishes_not_started(session, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_settings_exposes_safe_daily_digest_configuration_state(session, owner, monkeypatch):
+    configured = Settings(
+        _env_file=None,
+        app_owner_email=owner.email,
+        telegram_daily_digest_enabled=True,
+        telegram_bot_token="settings-secret-must-not-leak",
+        telegram_allowed_chat_id="123",
+        telegram_daily_digest_time="08:30",
+    )
+    monkeypatch.setattr(routes, "get_settings", lambda: configured)
+
+    result = await routes.get_settings_workspace(session)
+    body = result.model_dump_json()
+
+    assert result.telegram.daily_digest_status == "SCHEDULED"
+    assert "上海时间 08:30" in result.telegram.daily_digest_message
+    assert "settings-secret-must-not-leak" not in body
+    assert '"123"' not in body
+
+
+@pytest.mark.asyncio
 async def test_system_health_healthy_and_no_data_source(session, owner, monkeypatch):
     result = await _runtime_case(session, owner, monkeypatch, heartbeat=datetime.now(timezone.utc))
     assert result.status == "HEALTHY"
