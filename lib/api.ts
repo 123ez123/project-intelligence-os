@@ -391,6 +391,15 @@ export type SettingsData = {
     latest_outbox_failure_at: string | null;
     webhook_verified: boolean;
   };
+  system_status: {
+    status: '正常' | '需要关注' | '已停止' | '尚未启动';
+    latest_activity_at: string | null;
+    reason: string;
+    sources: Array<{ source: string; last_success_at: string | null; last_failure_at: string | null; state: string }>;
+    stuck_or_failed_jobs: number;
+    daily_ai_cost_cny: string;
+    telegram_status: string;
+  };
 };
 
 function configuredApiBase(): string | null {

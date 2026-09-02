@@ -100,6 +100,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 28 完成 PostgreSQL 16.15 的 base → head、带旧 `READY` 草稿的 `0008 → 0009` 回填、head → base → head；验证 31 张表、119 条约束、96 个索引，无效索引和未验证约束均为 0。
 - 真实 PostgreSQL `alembic check` 暴露 `ScheduledTask` ORM 遗漏 `ck_scheduled_tasks_interval` 的 Schema 漂移；已保留数据库安全约束并补齐模型/回归测试。最小业务闭环验证两个 owner 的 Project/Job 互不可见，后端全量 `166 passed`，前端 Lint/生产构建通过。
 - Phase 31 未触碰 Scheduler 合同，在独立 Worktree 与独立开发 PostgreSQL 库中补强 L2 的运行期多次采样、Docker `State` / `HostConfig` 回验和稳定 Evidence；后端全量测试为 `169 passed`。固定基础镜像未预加载，所以没有把真实 OOM、PID、超时或超输出触发写成已验证。
+- Phase 41 已增加 owner 隔离的只读系统运行状态摘要，并接入 Settings：首层区分正常、需要关注、已停止、尚未启动，详情包含来源状态、失败/卡住 Job 计数和今日 AI 成本；默认 Fake Provider，未调用真实外部服务。验收报告见 `docs/PHASE_41_SYSTEM_STATUS_ACCEPTANCE.md`。
 
 # 6. Completed
 

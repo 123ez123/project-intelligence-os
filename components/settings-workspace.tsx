@@ -163,6 +163,7 @@ function ConnectedArchive({ archive }: { archive: AssetArchiveStatus }) {
 export function SettingsWorkspace({ result }: { result: DataResult<SettingsData> }) {
   const archive = result.data?.asset_archive;
   const telegram = result.data?.telegram;
+  const systemStatus = result.data?.system_status;
 
   return (
     <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
@@ -194,6 +195,13 @@ export function SettingsWorkspace({ result }: { result: DataResult<SettingsData>
         </section>
       ) : archive ? (
         <div className="space-y-4">
+          {systemStatus ? <section className="rounded-lg border border-border bg-card px-4 py-4" aria-labelledby="system-status-title">
+            <div className="flex items-start justify-between gap-4">
+              <div><p className="text-xs font-medium text-primary">SYSTEM · 只读运行状态</p><h2 id="system-status-title" className="mt-1 text-sm font-semibold">系统运行状态</h2><p className="mt-2 text-base font-medium">{systemStatus.status}</p><p className="mt-1 text-xs text-muted-foreground">{systemStatus.reason}</p></div>
+              <span className="shrink-0 text-right text-xs text-muted-foreground">最近活动<br />{systemStatus.latest_activity_at ? new Date(systemStatus.latest_activity_at).toLocaleString('zh-CN') : '暂无'}</span>
+            </div>
+            <details className="mt-4 border-t border-border pt-3"><summary className="cursor-pointer text-xs text-muted-foreground">查看系统细节</summary><div className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2"><p>失败或卡住 Job：<span className="font-mono text-slate-200">{systemStatus.stuck_or_failed_jobs}</span></p><p>今日 AI 成本：<span className="font-mono text-slate-200">¥{systemStatus.daily_ai_cost_cny}</span></p>{systemStatus.sources.map((source) => <p key={source.source}>{source.source}：<span className="text-slate-200">{source.state === 'HEALTHY' ? '正常' : source.state === 'FAILED' ? '最近失败' : source.state === 'STALE' ? '心跳过期' : source.state === 'NOT_STARTED' ? '尚未启动' : '暂无数据'}</span></p>)}</div></details>
+          </section> : null}
           <ConnectedArchive archive={archive} />
           {telegram ? <section className="rounded-lg border border-border bg-card"><div className="px-4 py-4"><p className="text-xs font-medium text-primary">TELEGRAM · 只读连接状态</p><h2 className="mt-1 text-sm font-semibold">{telegram.status === 'POLLING_VERIFIED' ? '本地轮询已验证' : telegram.status === 'NEEDS_ATTENTION' ? 'Telegram 需要配置' : 'Telegram 尚待验证'}</h2><p className="mt-1 text-xs text-muted-foreground">{telegram.message}</p>{telegram.next_step ? <p className="mt-2 text-xs text-amber-200">下一步：{telegram.next_step}</p> : null}</div><details className="border-t border-border px-4 py-3"><summary className="cursor-pointer text-xs text-muted-foreground">查看连接细节</summary><p className="mt-2 text-xs text-muted-foreground">传输：{telegram.transport_mode === 'LOCAL_POLLING' ? '本地轮询' : telegram.transport_mode === 'WEBHOOK' ? 'Webhook' : '未选择'} · Webhook 已验证：{telegram.webhook_verified ? '是' : '否'}</p></details></section> : null}
         </div>

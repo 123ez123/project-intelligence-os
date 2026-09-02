@@ -189,6 +189,25 @@ class SettingsResponse(BaseModel):
 
     asset_archive: AssetArchiveStatusResponse
     telegram: "TelegramConnectionStatusResponse"
+    system_status: "SystemStatusResponse"
+
+
+class SystemStatusSourceSummary(BaseModel):
+    source: str
+    last_success_at: datetime | None = None
+    last_failure_at: datetime | None = None
+    state: Literal["NOT_STARTED", "HEALTHY", "STALE", "FAILED", "NO_DATA"]
+
+
+class SystemStatusResponse(BaseModel):
+    """系统运行摘要；只允许输出可解释、脱敏后的状态。"""
+    status: Literal["正常", "需要关注", "已停止", "尚未启动"]
+    latest_activity_at: datetime | None = None
+    reason: str
+    sources: list[SystemStatusSourceSummary] = Field(default_factory=list)
+    stuck_or_failed_jobs: int = Field(ge=0)
+    daily_ai_cost_cny: Decimal = Field(ge=0)
+    telegram_status: Literal["CONFIGURED_UNVERIFIED", "POLLING_VERIFIED", "WEBHOOK_UNVERIFIED", "NEEDS_ATTENTION"]
 
 
 class TelegramConnectionStatusResponse(BaseModel):

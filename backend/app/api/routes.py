@@ -36,6 +36,7 @@ from app.api.schemas import (
     ReadyResponse,
     ScreeningSummary,
     SettingsResponse,
+    SystemStatusResponse,
     TelegramWebhookResponse,
     L1QueueResponse,
     L2QueueResponse,
@@ -117,6 +118,7 @@ from app.test_lab.sandbox import L2GateRejected
 from app.test_lab.service import queue_l1_verification
 from app.users.service import ensure_owner, find_owner_by_email
 from app.storage.queries import load_asset_archive_status
+from app.system_status import load_system_status
 
 
 router = APIRouter()
@@ -578,7 +580,10 @@ async def get_settings_workspace(
         latest_failed = await session.scalar(select(TelegramOutbox).where(TelegramOutbox.owner_id == owner.id, TelegramOutbox.last_error.is_not(None)).order_by(TelegramOutbox.created_at.desc()).limit(1))
     configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
     state = "POLLING_VERIFIED" if cursor and latest_update and latest_sent else ("CONFIGURED_UNVERIFIED" if configured else "NEEDS_ATTENTION")
-    return SettingsResponse(asset_archive=await get_settings_status(session), telegram={"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False})
+    telegram_payload = {"status": state, "message": "本地轮询已验证。" if state == "POLLING_VERIFIED" else "Telegram 尚待验证。", "next_step": None if state == "POLLING_VERIFIED" else "运行一次受限轮询。", "transport_mode": "LOCAL_POLLING" if cursor else "NONE", "polling_cursor_present": bool(cursor), "latest_allowed_update_at": latest_update.created_at if latest_update else None, "latest_outbox_success_at": latest_sent.sent_at if latest_sent else None, "latest_outbox_failure_at": latest_failed.created_at if latest_failed else None, "webhook_verified": False}
+    system_status = await load_system_status(session, owner_id=owner.id, settings=settings) if owner else SystemStatusResponse(status="尚未启动", reason="自动采集尚未启动。", telegram_status=state)
+    system_status.telegram_status = state
+    return SettingsResponse(asset_archive=await get_settings_status(session), telegram=telegram_payload, system_status=system_status)
 
 
 @router.get("/api/v1/projects", response_model=ProjectListResponse, tags=["workspace"])
