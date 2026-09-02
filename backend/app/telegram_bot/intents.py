@@ -59,7 +59,7 @@ def parse_intent(text: str | None) -> ParsedIntent:
             return ParsedIntent(TelegramIntent.CONTENT_ORDINAL, ordinal=ordinal)
 
     if (
-        lowered in {"/today", "/digest"}
+        lowered in {"/today", "/digest", "/top5"}
         or "今天有什么" in value
         or "今日推荐" in value
         or "值得看" in value

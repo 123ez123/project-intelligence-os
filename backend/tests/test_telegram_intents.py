@@ -8,6 +8,7 @@ from app.telegram_bot.intents import parse_intent
     ("text", "intent", "ordinal"),
     [
         ("今天有什么值得看的？", TelegramIntent.TODAY_DIGEST, None),
+        ("/top5", TelegramIntent.TODAY_DIGEST, None),
         ("收藏第二个", TelegramIntent.SAVE_ORDINAL, 2),
         ("忽略第3个", TelegramIntent.IGNORE_ORDINAL, 3),
         ("深扒第一个", TelegramIntent.RESEARCH_ORDINAL, 1),

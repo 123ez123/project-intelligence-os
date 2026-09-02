@@ -74,6 +74,7 @@ from app.api.project_queries import (
     latest_research_evidence,
     list_project_views,
 )
+from app.system_health.service import get_system_health as aggregate_system_health
 from app.core.config import get_settings
 from app.core.enums import GeneratedAssetStatus, JobStatus, JobType, PersonaSuggestionStatus, ProjectStatus
 from app.db.models import ContentDraft, ContentVersion, GeneratedAsset, Project, ProviderUsage, ScheduledTask, SchedulerRuntime, SystemJob, TestRun, TelegramOutbox, TelegramPollingCursor, TelegramUpdate
@@ -592,11 +593,9 @@ async def get_settings_workspace(
 
 
 async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
-    """按配置 owner 聚合状态。原始 result/error、Secret、进程信息永远不进入摘要。"""
-    settings = get_settings()
-    owner = await find_owner_by_email(session, settings.app_owner_email)
-    if owner is None:
-        return SystemHealthResponse(status="NOT_STARTED", reason="系统尚未启动", telegram_status="NOT_CONFIGURED")
+    """兼容旧调用名；真实聚合逻辑位于只读 domain service。"""
+    return await aggregate_system_health(session, settings=get_settings())
+    '''
     now = datetime.now(timezone.utc)
     tasks = list(await session.scalars(select(ScheduledTask).where(ScheduledTask.owner_id == owner.id, ScheduledTask.enabled.is_(True))))
     runtime = await session.scalar(select(SchedulerRuntime).where(SchedulerRuntime.owner_id == owner.id))
@@ -643,6 +642,7 @@ async def get_system_health(session: AsyncSession) -> SystemHealthResponse:
     configured = bool(settings.telegram_bot_token and settings.telegram_allowed_chat_id)
     telegram_status = "HEALTHY" if telegram_cursor and telegram_update and telegram_sent else "NOT_CONFIGURED" if not configured else "NO_DATA"
     return SystemHealthResponse(status=overall, last_activity_at=heartbeat, reason=reason, sources=sources, stuck_jobs=stuck, failed_jobs=failed, today_ai_cost_cny=cost, telegram_status=telegram_status)
+    '''
 
 
 @router.get("/api/v1/system-health", response_model=SystemHealthResponse, tags=["system"])

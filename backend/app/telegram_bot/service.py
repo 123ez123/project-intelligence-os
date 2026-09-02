@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.project_queries import dashboard_counts
 from app.core.enums import (
     JobType,
     JobStatus,
@@ -22,6 +21,8 @@ from app.telegram_bot.outbox import queue_outbox
 from app.telegram_bot.schemas import TelegramUpdatePayload
 from app.test_lab.service import queue_l1_verification
 from app.users.service import ensure_owner
+from app.core.config import get_settings
+from app.system_health.service import get_system_health
 
 
 class TelegramWebhookUnauthorized(ValueError):
@@ -101,17 +102,14 @@ async def _handle_intent(
         return {"digest_id": digest.digest.id, "outbox_id": outbox_id}
 
     if parsed.intent == TelegramIntent.SYSTEM_STATUS:
-        counts = await dashboard_counts(
-            session,
-            owner_id=owner_id,
-            daily_budget_cny=daily_budget_cny,
-        )
+        health = await get_system_health(session, settings=get_settings(), owner_id=owner_id)
         text = (
-            "系统状态\n\n"
-            f"今日发现：{counts['discovered_today']}\n"
-            f"今日完成：{counts['completed_today']}\n"
-            f"待批准：{counts['waiting_approval']}\n"
-            f"AI 成本：¥{counts['daily_cost_cny']} / ¥{counts['daily_budget_cny']}"
+            f"系统状态：{health.reason}\n"
+            f"最近活动：{health.last_activity_at or '暂无'}\n"
+            f"来源：" + "、".join(f"{item.source} {item.status}" for item in health.sources) + "\n"
+            f"卡住 Job：{health.stuck_jobs}\n失败 Job：{health.failed_jobs}\n"
+            f"待批准：{health.waiting_approval}\n待审核：{health.pending_review}\n"
+            f"今日 AI 成本：¥{health.today_ai_cost_cny}"
         )
         return {
             "outbox_id": await _reply(
@@ -251,12 +249,12 @@ async def _handle_intent(
         }
 
     help_text = (
-        "我现在可以：\n"
-        "• 查看今日推荐\n"
-        "• 深扒、收藏或忽略 Digest 中的某个项目\n"
-        "• 查看系统状态\n"
-        "• 接收公开 GitHub 仓库 URL\n\n"
-        "其他网页 URL、运行时实测和内容生成尚未开放，不会偷偷执行。"
+        "常用命令：\n"
+        "/top5：查看今日推荐\n"
+        "/status：查看系统状态\n"
+        "收藏/忽略/深扒第N个\n"
+        "发送 GitHub URL：进入研究队列\n\n"
+        "需要测试或内容能力时，直接说明你的需求。"
     )
     return {
         "outbox_id": await _reply(

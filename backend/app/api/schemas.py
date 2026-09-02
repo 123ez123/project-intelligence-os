@@ -206,6 +206,8 @@ class SystemHealthResponse(BaseModel):
     sources: list[SystemHealthSourceResponse] = Field(default_factory=list)
     stuck_jobs: int = Field(default=0, ge=0)
     failed_jobs: int = Field(default=0, ge=0)
+    waiting_approval: int = Field(default=0, ge=0)
+    pending_review: int = Field(default=0, ge=0)
     today_ai_cost_cny: Decimal = Field(default=Decimal("0"), ge=0)
     telegram_status: Literal["HEALTHY", "ATTENTION", "NOT_CONFIGURED", "NO_DATA"]
 
