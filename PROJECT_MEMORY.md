@@ -382,3 +382,10 @@ V0.1 明确不做：
 - `doctor` 只输出布尔值，不泄露数据库 URL、Secret、PID、marker 或绝对路径。
 - M1 macOS 下 vinext 可能监听 IPv6 loopback 且首次预热较慢；健康检查已受控兼容 IPv4/IPv6 回环。
 - 后端 `180 passed`，前端 Lint 与生产构建通过。完整证据见 `docs/PHASE_40_LOCAL_RUNTIME_ACCEPTANCE.md`。
+
+# Phase 46：本地重启身份与端口释放加固（2026-09-03）
+
+- 真实发现：旧运行器记录了可退出的 `uv` 临时启动器 PID，可导致状态身份过期；修复为直接用当前虚拟环境 Python 启动受管 wrapper。
+- 停止决定：只有 wrapper 类型、marker、Worktree 摘要和独立进程组组长全部匹配，才对整个受管进程组发信号；否则失败关闭。
+- 重启决定：状态记录实际 API/Web 端口，等端口真实可重绑后才清状态；旧状态仍兼容 8040/3040。
+- 验证边界：定向 `13 passed`、后端全量 `199 passed`、前端 Lint/生产构建和 npm 安全审计通过；Codex 命令宿主会回收后台子进程，所以真实跨命令常驻停启仍须在普通 Terminal 补验，不冒充通过。详见 `docs/PHASE_46_LOCAL_RESTART_RACE_ACCEPTANCE.md`。

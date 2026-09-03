@@ -1,6 +1,6 @@
 """Phase 40 本机 Web/API 运行管理；绝不管理 Scheduler 或未知进程。"""
 from __future__ import annotations
-import json, os, signal, subprocess, hashlib
+import json, os, signal, subprocess, hashlib, sys
 import socket, time
 from urllib.parse import unquote, urlparse
 from urllib.request import urlopen
@@ -15,6 +15,7 @@ class ProcessRecord:
     marker: str
     worktree: str
     started_at: str
+    port: int | None = None
 
 @dataclass(frozen=True)
 class StackRecord:
@@ -48,13 +49,21 @@ def safe_stop(record: ProcessRecord, command_line: str) -> bool:
     return True
 
 def safe_stop_stack(stack: StackRecord, commands: tuple[str, str] | None = None) -> bool:
-    """先验证两个身份，全部匹配才反序停止，避免半误杀。"""
+    """先验证两个身份和独立进程组，再反序停止整个受管进程树。"""
     observed = commands or (process_command_line(stack.api.pid), process_command_line(stack.web.pid))
     expected = ((stack.api, "api"), (stack.web, "web"))
     if not all(isinstance(command, str) and f"app.local_runtime_child {kind}" in command and item.marker in command and item.worktree in command for (item, kind), command in zip(expected, observed)):
         return False
+    try:
+        process_groups = {item.pid: os.getpgid(item.pid) for item, _ in expected}
+    except ProcessLookupError:
+        return False
+    # start_new_session=True 保证受管包装器是组长。若事实不符就拒绝操作，
+    # 不能冒险把同组的未知宿主进程一起停止。
+    if any(process_groups[item.pid] != item.pid for item, _ in expected):
+        return False
     for item in (stack.web, stack.api):
-        try: os.kill(item.pid, signal.SIGTERM)
+        try: os.killpg(process_groups[item.pid], signal.SIGTERM)
         except ProcessLookupError: continue
     for item in (stack.web, stack.api):
         for _ in range(20):
@@ -62,9 +71,14 @@ def safe_stop_stack(stack: StackRecord, commands: tuple[str, str] | None = None)
             time.sleep(0.1)
         else:
             # 仅此前已验证过身份的 PID 才允许升级信号。
-            os.kill(item.pid, signal.SIGKILL)
+            os.killpg(process_groups[item.pid], signal.SIGKILL)
             time.sleep(0.1)
             if process_command_line(item.pid) is not None: return False
+    # npm 包装器退出后，开发服务器仍可能用几十到几百毫秒释放监听端口。
+    # 等端口真实可绑定后才清理状态，保证紧接着 start 不会撞上旧监听。
+    ports = (stack.api.port or 8040, stack.web.port or 3040)
+    if not wait_for_ports_released(ports):
+        return False
     clear_record()
     return True
 
@@ -79,6 +93,26 @@ def port_available(port: int) -> bool:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", port))
     return True
+
+def wait_for_ports_released(
+    ports: tuple[int, ...] = (8040, 3040),
+    *,
+    attempts: int = 30,
+    interval_seconds: float = 0.1,
+) -> bool:
+    """有界等待受管端口释放；只做 loopback bind，不扫描其他进程。"""
+    for _ in range(attempts):
+        released = True
+        for port in ports:
+            try:
+                port_available(port)
+            except OSError:
+                released = False
+                break
+        if released:
+            return True
+        time.sleep(interval_seconds)
+    return False
 
 def status() -> dict[str, bool]:
     """只报告本运行器的状态文件是否存在，不探测或操作其他服务。"""
@@ -113,8 +147,8 @@ def doctor() -> dict[str, bool]:
     record = load_record()
     api_ok = web_ok = False
     if isinstance(record, StackRecord):
-        api_ok = wait_for_health(8040, path="/health", attempts=1)
-        web_ok = wait_for_health(3040, path="/", attempts=1)
+        api_ok = wait_for_health(record.api.port or 8040, path="/health", attempts=1)
+        web_ok = wait_for_health(record.web.port or 3040, path="/", attempts=1)
     return {"runtime_state_readable": state_path().parent.exists(), "docker_binary_present": bool(__import__("shutil").which("docker")), "database_configured": database_configured, "database_reachable": database_reachable, "schema_at_head": schema_at_head, "api_reachable": api_ok, "web_reachable": web_ok, "phase30_observation_running": phase30_running, "phase30_not_managed": True}
 
 def start_api(*, worktree: str, port: int = 8040) -> ProcessRecord:
@@ -122,9 +156,11 @@ def start_api(*, worktree: str, port: int = 8040) -> ProcessRecord:
     port_available(port)
     identity = hashlib.sha256(worktree.encode()).hexdigest()[:16]
     marker = f"{MARKER}-{identity}"
-    argv = ["uv", "run", "--project", "backend", "python", "-m", "app.local_runtime_child", "api", "--marker", marker, "--worktree-id", identity, "--port", str(port)]
+    # 当前 CLI 已运行在 backend 的受控虚拟环境中。直接启动同一 Python，
+    # 避免把会退出并转交子进程的 uv 临时启动器 PID 误记为服务身份。
+    argv = [sys.executable, "-m", "app.local_runtime_child", "api", "--marker", marker, "--worktree-id", identity, "--port", str(port)]
     process = subprocess.Popen(argv, cwd=worktree, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    record = ProcessRecord(pid=process.pid, marker=marker, worktree=identity, started_at="pending")
+    record = ProcessRecord(pid=process.pid, marker=marker, worktree=identity, started_at="pending", port=port)
     if not wait_for_health(port):
         process.terminate()
         process.wait(timeout=3)
@@ -149,9 +185,9 @@ def start_web(*, worktree: str, port: int = 3040) -> ProcessRecord:
     port_available(port)
     identity = hashlib.sha256(worktree.encode()).hexdigest()[:16]
     marker = f"{MARKER}-{identity}"
-    argv = ["uv", "run", "--project", "backend", "python", "-m", "app.local_runtime_child", "web", "--marker", marker, "--worktree-id", identity, "--port", str(port)]
+    argv = [sys.executable, "-m", "app.local_runtime_child", "web", "--marker", marker, "--worktree-id", identity, "--port", str(port)]
     process = subprocess.Popen(argv, cwd=worktree, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    record = ProcessRecord(process.pid, marker, identity, "pending")
+    record = ProcessRecord(process.pid, marker, identity, "pending", port)
     # vinext 首次启动需要预热 Workers 运行时，M1 本机实测可能超过 3 秒。
     # 这里只延长健康等待，不放宽端口、进程身份或停止边界。
     if not wait_for_health(port, path="/", attempts=100):
@@ -167,7 +203,10 @@ def start_all(*, worktree: str, api_port: int = 8040, web_port: int = 3040) -> S
     try:
         web = start_web(worktree=worktree, port=web_port)
     except Exception:
-        os.kill(api.pid, signal.SIGTERM)
+        # API 是本调用用 start_new_session=True 新建的独立进程组，Web 失败时
+        # 必须回收整棵进程树，避免包装器退出后服务仍短暂占用端口。
+        os.killpg(api.pid, signal.SIGTERM)
+        wait_for_ports_released((api_port,))
         raise
     stack = StackRecord(api=api, web=web)
     save_record(stack)

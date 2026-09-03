@@ -1,4 +1,7 @@
-from app.local_runtime import MARKER, ProcessRecord, StackRecord, port_available, safe_stop, safe_stop_stack
+import signal
+import sys
+
+from app.local_runtime import MARKER, ProcessRecord, StackRecord, port_available, safe_stop, safe_stop_stack, wait_for_ports_released
 
 def test_stop_rejects_unrecognized_process():
     record = ProcessRecord(pid=1, marker=MARKER, worktree="/safe", started_at="now")
@@ -15,10 +18,47 @@ def test_stack_stop_rejects_one_mismatched_child():
 def test_stack_stop_accepts_matching_wrapper_argv(monkeypatch):
     item = ProcessRecord(pid=1, marker=f"{MARKER}-x", worktree="x", started_at="now")
     stack = StackRecord(api=item, web=item)
-    monkeypatch.setattr("app.local_runtime.os.kill", lambda *_: None)
+    killed = []
+    monkeypatch.setattr("app.local_runtime.os.getpgid", lambda pid: pid)
+    monkeypatch.setattr("app.local_runtime.os.killpg", lambda *args: killed.append(args))
     monkeypatch.setattr("app.local_runtime.process_command_line", lambda *_: None)
+    released = []
+    monkeypatch.setattr("app.local_runtime.wait_for_ports_released", lambda ports: released.append(ports) or True)
     monkeypatch.setattr("app.local_runtime.clear_record", lambda: None)
     assert safe_stop_stack(stack, ("python -m app.local_runtime_child api --marker project-intelligence-local-stack-x --worktree-id x", "python -m app.local_runtime_child web --marker project-intelligence-local-stack-x --worktree-id x")) is True
+    assert killed == [(1, signal.SIGTERM), (1, signal.SIGTERM)]
+    assert released == [(8040, 3040)]
+
+def test_stack_stop_rejects_process_that_is_not_group_leader(monkeypatch):
+    api = ProcessRecord(pid=11, marker=f"{MARKER}-x", worktree="x", started_at="now")
+    web = ProcessRecord(pid=12, marker=f"{MARKER}-x", worktree="x", started_at="now")
+    stack = StackRecord(api=api, web=web)
+    commands = (
+        "python -m app.local_runtime_child api --marker project-intelligence-local-stack-x --worktree-id x",
+        "python -m app.local_runtime_child web --marker project-intelligence-local-stack-x --worktree-id x",
+    )
+    monkeypatch.setattr("app.local_runtime.os.getpgid", lambda pid: 10 if pid == 11 else pid)
+    killed = []
+    monkeypatch.setattr("app.local_runtime.os.killpg", lambda *args: killed.append(args))
+
+    assert safe_stop_stack(stack, commands) is False
+    assert killed == []
+
+def test_wait_for_ports_released_retries_with_a_bound(monkeypatch):
+    attempts = {8040: 0, 3040: 0}
+
+    def delayed_release(port):
+        attempts[port] += 1
+        if port == 8040 and attempts[port] < 3:
+            raise OSError("still bound")
+        return True
+
+    monkeypatch.setattr("app.local_runtime.port_available", delayed_release)
+    monkeypatch.setattr("app.local_runtime.time.sleep", lambda *_: None)
+
+    assert wait_for_ports_released(attempts=3) is True
+    assert attempts[8040] == 3
+    assert attempts[3040] == 1
 
 def test_start_all_rejects_existing_managed_record(monkeypatch):
     from app import local_runtime
@@ -38,11 +78,30 @@ def test_start_all_rolls_back_api_when_web_fails(monkeypatch):
     monkeypatch.setattr(local_runtime, "start_api", lambda **_: api)
     monkeypatch.setattr(local_runtime, "start_web", lambda **_: (_ for _ in ()).throw(RuntimeError("web failed")))
     seen = []
-    monkeypatch.setattr(local_runtime.os, "kill", lambda pid, _: seen.append(pid))
+    monkeypatch.setattr(local_runtime.os, "killpg", lambda pid, _: seen.append(pid))
+    monkeypatch.setattr(local_runtime, "wait_for_ports_released", lambda ports: ports == (8040,))
     try: local_runtime.start_all(worktree="/safe")
     except RuntimeError: pass
     else: raise AssertionError("expected web failure")
     assert seen == [11]
+
+def test_stack_stop_uses_recorded_custom_ports(monkeypatch):
+    api = ProcessRecord(11, f"{MARKER}-x", "x", "now", 8146)
+    web = ProcessRecord(12, f"{MARKER}-x", "x", "now", 3146)
+    stack = StackRecord(api=api, web=web)
+    commands = (
+        "python -m app.local_runtime_child api --marker project-intelligence-local-stack-x --worktree-id x",
+        "python -m app.local_runtime_child web --marker project-intelligence-local-stack-x --worktree-id x",
+    )
+    monkeypatch.setattr("app.local_runtime.os.getpgid", lambda pid: pid)
+    monkeypatch.setattr("app.local_runtime.os.killpg", lambda *_: None)
+    monkeypatch.setattr("app.local_runtime.process_command_line", lambda *_: None)
+    released = []
+    monkeypatch.setattr("app.local_runtime.wait_for_ports_released", lambda ports: released.append(ports) or True)
+    monkeypatch.setattr("app.local_runtime.clear_record", lambda: None)
+
+    assert safe_stop_stack(stack, commands) is True
+    assert released == [(8146, 3146)]
 
 def test_start_all_writes_stack_only_after_both_ready(monkeypatch):
     from app import local_runtime
@@ -81,9 +140,10 @@ def test_api_health_failure_terminates_child_without_writing_state(monkeypatch):
             self.waited = True
 
     child = FailedChild()
+    launched = []
     monkeypatch.setattr(local_runtime, "load_record", lambda: None)
     monkeypatch.setattr(local_runtime, "port_available", lambda *_: True)
-    monkeypatch.setattr(local_runtime.subprocess, "Popen", lambda *_, **__: child)
+    monkeypatch.setattr(local_runtime.subprocess, "Popen", lambda argv, **kwargs: launched.append((argv, kwargs)) or child)
     monkeypatch.setattr(local_runtime, "wait_for_health", lambda *_args, **_kwargs: False)
     saved = []
     monkeypatch.setattr(local_runtime, "save_record", lambda value: saved.append(value))
@@ -98,6 +158,8 @@ def test_api_health_failure_terminates_child_without_writing_state(monkeypatch):
     assert child.terminated is True
     assert child.waited is True
     assert saved == []
+    assert launched[0][0][:3] == [sys.executable, "-m", "app.local_runtime_child"]
+    assert launched[0][1]["start_new_session"] is True
 
 
 def test_stale_or_reused_pids_are_refused_without_clearing_state(monkeypatch):
