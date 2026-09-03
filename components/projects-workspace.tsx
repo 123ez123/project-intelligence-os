@@ -1,7 +1,8 @@
 'use client';
 
 import { ArrowUpRight, Bookmark, Check, ChevronRight, CircleAlert, Search } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -69,17 +70,25 @@ function scoreLabel(project: ProjectItem) {
   return project.screening ? String(project.screening.personal_relevance_score) : '待初筛';
 }
 
-export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListResponse> }) {
+export function ProjectsWorkspace({
+  result,
+  initialProjectId,
+}: {
+  result: DataResult<ProjectListResponse>;
+  initialProjectId?: string;
+}) {
+  const initialProject = result.data?.items.find((item) => item.id === initialProjectId) ?? null;
   const [activeFilter, setActiveFilter] = useState<(typeof filters)[number]['key']>('all');
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<ProjectItem | null>(null);
+  const [selected, setSelected] = useState<ProjectItem | null>(initialProject);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailLoading, setDetailLoading] = useState(Boolean(initialProject && result.apiBaseUrl));
   const [detailError, setDetailError] = useState<string | null>(null);
   const [items, setItems] = useState(result.data?.items ?? []);
   const [saving, setSaving] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const detailRequestId = useRef(0);
+  const initialProjectHandled = useRef(false);
 
   const visibleItems = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -101,6 +110,9 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     setDetail(null);
     setDetailError(null);
     setActionNotice(null);
+    const url = new URL(window.location.href);
+    url.searchParams.set('project', project.id);
+    window.history.replaceState(window.history.state, '', url);
     if (!result.apiBaseUrl) return;
     setDetailLoading(true);
     try {
@@ -126,7 +138,29 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     setDetailError(null);
     setDetailLoading(false);
     setActionNotice(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('project');
+    window.history.replaceState(window.history.state, '', url);
   }
+
+  useEffect(() => {
+    if (initialProjectHandled.current || !initialProjectId) return;
+    initialProjectHandled.current = true;
+    const project = items.find((item) => item.id === initialProjectId);
+    if (!project || !result.apiBaseUrl) return;
+    const requestId = ++detailRequestId.current;
+    void (async () => {
+      try {
+        const response = await fetch(`${result.apiBaseUrl}/api/v1/projects/${project.id}`);
+        if (!response.ok) throw new Error('项目详情暂时无法读取。');
+        if (requestId === detailRequestId.current) setDetail((await response.json()) as ProjectDetail);
+      } catch (error) {
+        if (requestId === detailRequestId.current) setDetailError(error instanceof Error ? error.message : '项目详情暂时无法读取。');
+      } finally {
+        if (requestId === detailRequestId.current) setDetailLoading(false);
+      }
+    })();
+  }, [initialProjectId, items, result.apiBaseUrl]);
 
   async function saveProject() {
     if (!selected || !result.apiBaseUrl || selected.favorite) return;
@@ -333,6 +367,9 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
               </div>
               <SheetFooter className="border-t border-border p-4">
                 {actionNotice ? <output aria-live="polite" className="mr-auto text-xs text-muted-foreground">{actionNotice}</output> : null}
+                <Link href={`/test-lab?project=${encodeURIComponent(selected.id)}`} className="text-xs text-muted-foreground transition-colors hover:text-primary">
+                  在 Test Lab 查看
+                </Link>
                 <Button onClick={saveProject} disabled={!result.apiBaseUrl || saving || selected.favorite}>
                   {selected.favorite ? <Check data-icon="inline-start" /> : <Bookmark data-icon="inline-start" />}
                   {selected.favorite ? '已收藏' : saving ? '保存中' : '收藏项目'}

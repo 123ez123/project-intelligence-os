@@ -90,7 +90,7 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
               {data.top_projects.map((project, index) => (
                 <Link
                   key={project.id}
-                  href="/projects"
+                  href={`/projects?project=${encodeURIComponent(project.id)}`}
                   className="interactive-row group grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_100px_100px_44px] lg:items-center lg:gap-0"
                 >
                   <div className="min-w-0 pr-5">

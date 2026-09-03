@@ -75,9 +75,10 @@ function groupFindings(findings: TestRunDetail['findings']) {
   return [...groups.values()];
 }
 
-export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }) {
+export function TestLabWorkspace({ result, initialProjectId }: { result: DataResult<TestLabData>; initialProjectId?: string }) {
   const data = result.data;
-  const [selectedProjectId, setSelectedProjectId] = useState(data?.available_projects[0]?.id ?? '');
+  const initialProject = data?.available_projects.find((item) => item.id === initialProjectId);
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProject?.id ?? data?.available_projects[0]?.id ?? '');
   const [queue, setQueue] = useState(data?.queue ?? []);
   const [selectedRun, setSelectedRun] = useState<TestRunItem | null>(null);
   const [detail, setDetail] = useState<TestRunDetail | null>(null);
