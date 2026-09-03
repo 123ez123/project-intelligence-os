@@ -7,6 +7,8 @@ from urllib.request import urlopen
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from app.core.config import get_settings
+
 MARKER = "project-intelligence-local-stack"
 
 @dataclass(frozen=True)
@@ -122,10 +124,13 @@ def clear_record() -> None:
     try: state_path().unlink()
     except FileNotFoundError: pass
 
-def doctor() -> dict[str, bool]:
-    """只读、本地布尔检查；不连接 Provider 或读取配置值。"""
-    database_url = os.environ.get("DATABASE_URL", "")
-    database_configured = bool(database_url)
+def database_readiness() -> dict[str, bool]:
+    """只返回数据库布尔结论，不返回 URL、密码或连接错误原文。"""
+    # Settings 会安全读取 Git 忽略的 .env；只查 os.environ 会把
+    # “.env 已配置”误报为“未配置”。
+    database_url = get_settings().database_url.strip()
+    # 仓库默认值只是引导占位符，不能被报成“已配置”。
+    database_configured = bool(database_url) and "change_me_for_local_development" not in database_url
     database_reachable = False
     if database_configured:
         # 不把可能含密码的数据库 URL 放进 argv；只给 psql 子进程传 PG* 环境。
@@ -142,14 +147,23 @@ def doctor() -> dict[str, bool]:
         if parsed.path.strip("/"):
             database_env["PGDATABASE"] = unquote(parsed.path.strip("/"))
         database_reachable = subprocess.run(["psql", "-c", "SELECT 1"], env=database_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
-    schema_at_head = database_configured and subprocess.run(["uv", "run", "--project", "backend", "alembic", "-c", "backend/alembic.ini", "check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    schema_at_head = database_reachable and subprocess.run(["uv", "run", "--project", "backend", "alembic", "-c", "backend/alembic.ini", "check"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    return {
+        "database_configured": database_configured,
+        "database_reachable": database_reachable,
+        "schema_at_head": schema_at_head,
+    }
+
+def doctor() -> dict[str, bool]:
+    """只读、本地布尔检查；不连接 Provider 或输出配置值。"""
+    database = database_readiness()
     phase30_running = subprocess.run(["launchctl", "print", f"gui/{os.getuid()}/com.projectintelligence.phase30.discovery"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
     record = load_record()
     api_ok = web_ok = False
     if isinstance(record, StackRecord):
         api_ok = wait_for_health(record.api.port or 8040, path="/health", attempts=1)
         web_ok = wait_for_health(record.web.port or 3040, path="/", attempts=1)
-    return {"runtime_state_readable": state_path().parent.exists(), "docker_binary_present": bool(__import__("shutil").which("docker")), "database_configured": database_configured, "database_reachable": database_reachable, "schema_at_head": schema_at_head, "api_reachable": api_ok, "web_reachable": web_ok, "phase30_observation_running": phase30_running, "phase30_not_managed": True}
+    return {"runtime_state_readable": state_path().parent.exists(), "docker_binary_present": bool(__import__("shutil").which("docker")), **database, "api_reachable": api_ok, "web_reachable": web_ok, "phase30_observation_running": phase30_running, "phase30_not_managed": True}
 
 def start_api(*, worktree: str, port: int = 8040) -> ProcessRecord:
     """只启动本 worktree 的 loopback API；调用方负责后续 health 回验。"""

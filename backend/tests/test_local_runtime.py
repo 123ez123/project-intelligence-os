@@ -1,7 +1,8 @@
 import signal
 import sys
+from types import SimpleNamespace
 
-from app.local_runtime import MARKER, ProcessRecord, StackRecord, port_available, safe_stop, safe_stop_stack, wait_for_ports_released
+from app.local_runtime import MARKER, ProcessRecord, StackRecord, database_readiness, port_available, safe_stop, safe_stop_stack, wait_for_ports_released
 
 def test_stop_rejects_unrecognized_process():
     record = ProcessRecord(pid=1, marker=MARKER, worktree="/safe", started_at="now")
@@ -120,6 +121,68 @@ def test_doctor_has_only_boolean_values(monkeypatch):
     monkeypatch.setattr(local_runtime.subprocess, "run", lambda *_, **__: type("R", (), {"returncode": 1})())
     result = local_runtime.doctor()
     assert result and all(isinstance(value, bool) for value in result.values())
+
+
+def test_database_readiness_uses_dotenv_settings_without_putting_secret_in_argv(monkeypatch):
+    from app import local_runtime
+
+    calls = []
+    database_url = "postgresql+asyncpg://local-user:test-only-value@localhost/local-db"
+    monkeypatch.setattr(local_runtime, "get_settings", lambda: SimpleNamespace(database_url=database_url))
+
+    def completed(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(local_runtime.subprocess, "run", completed)
+
+    assert database_readiness() == {
+        "database_configured": True,
+        "database_reachable": True,
+        "schema_at_head": True,
+    }
+    assert all(database_url not in " ".join(argv) for argv, _ in calls)
+    assert calls[0][1]["env"]["PGPASSWORD"] == "test-only-value"
+
+
+def test_database_readiness_does_not_treat_placeholder_as_configured(monkeypatch):
+    from app import local_runtime
+
+    placeholder = "postgresql+asyncpg://project_intelligence:change_me_for_local_development@localhost/project_intelligence"
+    monkeypatch.setattr(local_runtime, "get_settings", lambda: SimpleNamespace(database_url=placeholder))
+    calls = []
+    monkeypatch.setattr(local_runtime.subprocess, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
+
+    assert database_readiness() == {
+        "database_configured": False,
+        "database_reachable": False,
+        "schema_at_head": False,
+    }
+    assert calls == []
+
+
+def test_local_stack_start_stops_before_launch_when_database_is_unreachable(monkeypatch, capsys):
+    import asyncio
+    from app import cli
+
+    monkeypatch.setattr(sys, "argv", ["project-intelligence", "local-stack", "start"])
+    monkeypatch.setattr(
+        cli,
+        "local_database_readiness",
+        lambda: {
+            "database_configured": True,
+            "database_reachable": False,
+            "schema_at_head": False,
+        },
+    )
+    launched = []
+    monkeypatch.setattr(cli, "start_all", lambda **kwargs: launched.append(kwargs))
+
+    assert asyncio.run(cli.async_main()) == 2
+    assert launched == []
+    output = capsys.readouterr().out
+    assert "数据库无法连接" in output
+    assert "postgresql" not in output
 
 
 def test_api_health_failure_terminates_child_without_writing_state(monkeypatch):

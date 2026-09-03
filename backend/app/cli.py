@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.local_runtime import StackRecord, doctor as local_stack_doctor, load_record, safe_stop_stack, start_all, status as local_stack_status
+from app.local_runtime import StackRecord, database_readiness as local_database_readiness, doctor as local_stack_doctor, load_record, safe_stop_stack, start_all, status as local_stack_status
 from app.core.enums import ContentChannel, JobStatus, JobType
 from app.db.models import Project, User
 from app.db.session import SessionFactory
@@ -793,12 +793,43 @@ async def async_main() -> int:
             print("本地运行状态：" + ("已记录" if local_stack_status()["managed_record_present"] else "未启动"))
             return 0
         if args.action == "start":
-            start_all(worktree=os.getcwd())
+            database = local_database_readiness()
+            if not database["database_configured"]:
+                print("本地服务未启动：请先配置数据库。")
+                return 2
+            if not database["database_reachable"]:
+                print("本地服务未启动：数据库无法连接，请检查本机 .env 中的地址、用户和密码。")
+                return 2
+            if not database["schema_at_head"]:
+                print("本地服务未启动：数据库迁移未到最新版本。")
+                return 2
+            try:
+                start_all(worktree=os.getcwd())
+            except OSError:
+                print("本地服务未启动：3040 或 8040 端口已被占用。")
+                return 2
+            except RuntimeError as exc:
+                if "already managed" in str(exc):
+                    print("本地服务已有受管记录；请先查看 status 或安全 stop。")
+                else:
+                    print("本地服务未启动：API 或网页未通过健康检查。")
+                return 2
             print("本地服务已启动：http://localhost:3040")
             return 0
         if args.action == "doctor":
             checks = local_stack_doctor()
-            print("本地自检：" + "；".join(f"{key}={'通过' if value else '未通过'}" for key, value in checks.items()))
+            labels = {
+                "runtime_state_readable": "运行状态可读",
+                "docker_binary_present": "Docker 已安装",
+                "database_configured": "数据库已配置",
+                "database_reachable": "数据库可连接",
+                "schema_at_head": "数据库迁移已最新",
+                "api_reachable": "API 可访问",
+                "web_reachable": "网页可访问",
+                "phase30_observation_running": "Phase 30 正在观察",
+                "phase30_not_managed": "Phase 30 不归本运行器管理",
+            }
+            print("本地自检：" + "；".join(f"{labels[key]}={'通过' if value else '未通过'}" for key, value in checks.items()))
             return 0
         if args.action == "stop":
             record = load_record()

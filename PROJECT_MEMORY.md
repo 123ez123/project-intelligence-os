@@ -389,3 +389,10 @@ V0.1 明确不做：
 - 停止决定：只有 wrapper 类型、marker、Worktree 摘要和独立进程组组长全部匹配，才对整个受管进程组发信号；否则失败关闭。
 - 重启决定：状态记录实际 API/Web 端口，等端口真实可重绑后才清状态；旧状态仍兼容 8040/3040。
 - 验证边界：定向 `13 passed`、后端全量 `199 passed`、前端 Lint/生产构建和 npm 安全审计通过；Codex 命令宿主会回收后台子进程，所以真实跨命令常驻停启仍须在普通 Terminal 补验，不冒充通过。详见 `docs/PHASE_46_LOCAL_RESTART_RACE_ACCEPTANCE.md`。
+
+# Phase 47：启动前数据库诊断（2026-09-03）
+
+- 真实发现：本机 `.env` 的旧 PostgreSQL 角色不可用时，旧 `local-stack start` 只在子进程失败后显示英文堆栈。
+- 实现决定：在创建 Web/API 前先验证数据库配置、可达性和迁移 head；占位密码不冒充配置，失败只输出可操作的简短中文结论。
+- 安全决定：诊断仍只返回布尔状态；数据库密码不放进 argv，不输出连接串或原始异常。
+- 审核事实：2026-09-03 用 `pip-audit` 审核当前 Python 环境，未发现已知依赖漏洞；后端全量 `202 passed`，前端 Lint/生产构建和 npm 安全审计通过。该安全结论只代表当时漏洞库。详见 `docs/PHASE_47_STARTUP_DIAGNOSTICS_ACCEPTANCE.md`。
