@@ -185,7 +185,7 @@ export function SettingsWorkspace({ result }: { result: DataResult<SettingsData>
   const health = result.data?.system_health;
 
   return (
-    <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <main className="workspace-page mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="mb-6">
         <p className="mb-2 text-xs font-medium text-primary">SETTINGS · 系统边界与状态</p>
         <h1 className="text-2xl font-semibold tracking-tight">设置</h1>

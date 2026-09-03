@@ -190,7 +190,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
 
   if (result.state === 'unconfigured' || result.state === 'error') {
     return (
-      <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="workspace-page mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-6">
           <p className="mb-2 text-xs font-medium text-primary">TEST LAB · 安全优先</p>
           <h1 className="text-2xl font-semibold tracking-tight">先判断能不能测</h1>
@@ -210,7 +210,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
 
   return (
     <>
-      <main className="mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="workspace-page mx-auto max-w-[1320px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-6">
           <p className="mb-2 text-xs font-medium text-primary">TEST LAB · 安全优先</p>
           <h1 className="text-2xl font-semibold tracking-tight">先判断能不能测</h1>
@@ -280,7 +280,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
                         key={run.id}
                         type="button"
                         onClick={() => openRun(run)}
-                        className="group grid w-full gap-3 px-4 py-4 text-left hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:grid-cols-[minmax(0,1fr)_180px_92px_90px_36px] md:items-center md:gap-0"
+                        className="interactive-row group grid w-full gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 md:grid-cols-[minmax(0,1fr)_180px_92px_90px_36px] md:items-center md:gap-0"
                       >
                         <div className="min-w-0 pr-4">
                           <p className="truncate text-sm font-medium">{run.project_title}</p>
@@ -313,7 +313,7 @@ export function TestLabWorkspace({ result }: { result: DataResult<TestLabData> }
       </main>
 
       <Sheet open={selectedRun !== null} onOpenChange={(open) => !open && setSelectedRun(null)}>
-        <SheetContent className="w-full gap-0 sm:max-w-xl">
+        <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           {selectedRun ? (
             <>
               <SheetHeader className="border-b border-border px-5 py-5 pr-14">

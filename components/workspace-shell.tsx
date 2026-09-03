@@ -24,11 +24,11 @@ import {
 } from '@/components/ui/sheet';
 
 const navigation = [
-  { label: '总览', icon: LayoutDashboard, href: '/' },
-  { label: '项目', icon: Boxes, href: '/projects' },
-  { label: '测试实验室', icon: FlaskConical, href: '/test-lab' },
-  { label: '内容', icon: FileText, href: '/content' },
-  { label: 'Persona', icon: Bot, href: '/persona' },
+  { label: '总览', mobileLabel: '总览', icon: LayoutDashboard, href: '/' },
+  { label: '项目', mobileLabel: '项目', icon: Boxes, href: '/projects' },
+  { label: '测试实验室', mobileLabel: '测试', icon: FlaskConical, href: '/test-lab' },
+  { label: '内容', mobileLabel: '内容', icon: FileText, href: '/content' },
+  { label: 'Persona', mobileLabel: 'Persona', icon: Bot, href: '/persona' },
 ];
 
 function Navigation({ active }: { active: string }) {
@@ -66,6 +66,33 @@ function Navigation({ active }: { active: string }) {
         </Link>
       </div>
     </>
+  );
+}
+
+function MobileNavigation({ active }: { active: string }) {
+  return (
+    <nav
+      aria-label="手机主导航"
+      className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 px-1 pb-[max(env(safe-area-inset-bottom),0.25rem)] pt-1 backdrop-blur-xl md:hidden"
+    >
+      {navigation.map((item) => {
+        const isActive = active === item.href;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={isActive ? 'page' : undefined}
+            className={`relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-md text-[10px] transition-[color,background-color,transform] duration-150 active:scale-[0.97] ${
+              isActive ? 'text-primary' : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+            }`}
+          >
+            <item.icon className="size-4" aria-hidden="true" />
+            <span>{item.mobileLabel}</span>
+            {isActive ? <span className="absolute top-0 h-0.5 w-5 rounded-full bg-primary" aria-hidden="true" /> : null}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -110,12 +137,13 @@ export function WorkspaceShell({
             <span className="text-sm font-semibold">Project Intel</span>
           </div>
           <div className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="size-1.5 rounded-full bg-emerald-300" />
-            工作台
+            <span className="size-1.5 rounded-full bg-muted-foreground/60" aria-hidden="true" />
+            私人工作台
           </div>
         </header>
-        {children}
+        <div className="pb-16 md:pb-0">{children}</div>
       </div>
+      <MobileNavigation active={active} />
     </div>
   );
 }

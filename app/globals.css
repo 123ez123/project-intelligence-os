@@ -139,6 +139,66 @@ body {
   background: color-mix(in oklch, var(--primary) 28%, transparent);
 }
 
+@keyframes workspace-page-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes workspace-reveal {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes status-breathe {
+  0%, 100% { box-shadow: 0 0 0 0 color-mix(in oklch, var(--primary) 0%, transparent); }
+  50% { box-shadow: 0 0 0 4px color-mix(in oklch, var(--primary) 18%, transparent); }
+}
+
+.workspace-page {
+  animation: workspace-page-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.workspace-reveal {
+  animation: workspace-reveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.interactive-row {
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.interactive-row:hover {
+  background: color-mix(in oklch, white 2.5%, transparent);
+}
+
+.interactive-row:active {
+  transform: translateY(1px);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 0.375rem;
+  height: 0.375rem;
+  flex: none;
+  border-radius: 9999px;
+}
+
+.status-dot-running {
+  background: var(--primary);
+  animation: status-breathe 1.8s ease-in-out infinite;
+}
+
+.skeleton {
+  border-radius: 0.375rem;
+  background: linear-gradient(100deg, color-mix(in oklch, var(--muted) 82%, transparent) 30%, color-mix(in oklch, var(--muted-foreground) 16%, transparent) 50%, color-mix(in oklch, var(--muted) 82%, transparent) 70%);
+  background-size: 220% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

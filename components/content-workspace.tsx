@@ -484,7 +484,7 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
 
   if (result.state === 'unconfigured' || result.state === 'error') {
     return (
-      <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="workspace-page mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
         <p className="mb-2 text-xs font-medium text-primary">CONTENT · 只进审核箱</p>
         <h1 className="text-2xl font-semibold tracking-tight">先处理待审核草稿</h1>
         <div className="mt-6">
@@ -503,7 +503,7 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
 
   return (
     <>
-      <main className="mx-auto flex max-w-[1180px] flex-col px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="workspace-page mx-auto flex max-w-[1180px] flex-col px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="order-0 mb-6">
           <p className="mb-2 text-xs font-medium text-primary">CONTENT · 只进审核箱</p>
           <h1 className="text-2xl font-semibold tracking-tight">先处理待审核草稿</h1>
@@ -568,7 +568,7 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
           {data?.drafts.length ? (
             <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
               {data.drafts.map((draft) => (
-                <button key={draft.id} type="button" onClick={() => openDraft(draft)} className="flex w-full items-center gap-3 px-4 py-3.5 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
+                <button key={draft.id} type="button" onClick={() => openDraft(draft)} className="interactive-row flex w-full items-center gap-3 px-4 py-3.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
                   {draft.status === 'READY' || qualityIsCurrent(draft) ? <ShieldCheck className="size-4 shrink-0 text-emerald-300" aria-hidden="true" /> : <CircleAlert className="size-4 shrink-0 text-amber-300" aria-hidden="true" />}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{draft.title}</p>
@@ -618,7 +618,7 @@ export function ContentWorkspace({ result }: { result: DataResult<ContentData> }
           setAssetNotice(null);
         }
       }}>
-        <SheetContent className="flex w-full flex-col sm:max-w-2xl">
+        <SheetContent className="flex flex-col data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
           <SheetHeader>
             <SheetTitle>{editing ? '修改草稿' : (selected?.title ?? '草稿详情')}</SheetTitle>
             <SheetDescription>{selected ? `${channelLabels[selected.channel]} · 测试层级 ${selected.test_level} · 可信度 ${selected.test_confidence} · Persona v${selected.persona_version}` : ''}</SheetDescription>

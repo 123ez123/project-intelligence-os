@@ -102,6 +102,7 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - Phase 31 未触碰 Scheduler 合同，在独立 Worktree 与独立开发 PostgreSQL 库中补强 L2 的运行期多次采样、Docker `State` / `HostConfig` 回验和稳定 Evidence；后端全量测试为 `169 passed`。固定基础镜像未预加载，所以没有把真实 OOM、PID、超时或超输出触发写成已验证。
 - Phase 42 在独立 Worktree 收口 Telegram 遥控：新增 `/top5`，`/status` 与 Settings API 共用只读系统健康聚合，HELP 改为常用命令短文案，并保留待批准/待审核真实计数；后端全量 `189 passed`，独立 PostgreSQL 从 base 升级至 head 且 `alembic check` 无漂移。真实 Telegram、外部 Provider 和 Phase 30 运行实例均未连接。
 - Phase 43 已补齐默认关闭的每日 Telegram Top 5 Scheduler 闭环：仅在显式开关、bot token 和 allowed chat id 都存在、且到达可配置的上海时间后，才复用每日 Digest 唯一约束和受限 Outbox 发送当天日报。重复 tick、重启与并发竞争都由每日 Digest/Outbox 唯一键和事务回读收敛；Scheduler 只发送目标 Outbox，不会误发其他待发消息。Settings 的 Telegram 折叠详情只显示安全状态，不显示 Secret、chat id、数据库 URL、原始错误、PID 或路径。自动测试使用 Fake Provider/时钟，后端全量 `196 passed`；未调用真实 Telegram、DeepSeek、RunningHub、GitHub 或 Phase 30。
+- Phase 44 第一轮前端体验升级已建立克制的页面进入、状态呼吸、列表反馈和加载骨架动效，顶部不再用永远绿色的圆点冒充系统健康；手机增加五项核心底部导航，Projects/Test Lab/Content/Persona 详情在手机端改为全宽、桌面保持受限右侧 Drawer。真实内容数据库副本下完成 `1440×900` 与 `390×844` 浏览器回验：手机导航触控区 `76×48px`、无横向溢出，手机 Drawer `390px`、桌面 Content Drawer `672px`。收藏成功/失败新增可访问反馈。后端 `196 passed`，前端 Lint/生产构建通过；未连接 Phase 30 或调用外部 Provider。
 
 # 6. Completed
 

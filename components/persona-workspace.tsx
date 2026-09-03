@@ -150,7 +150,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
 
   if (result.state === 'unconfigured' || result.state === 'error') {
     return (
-      <main className="mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="workspace-page mx-auto max-w-[1180px] px-4 py-8 sm:px-6 lg:px-8">
         <p className="mb-2 text-xs font-medium text-primary">PERSONA · 需你确认才改变</p>
         <h1 className="text-2xl font-semibold tracking-tight">先确认新的偏好</h1>
         <div className="mt-6">
@@ -169,7 +169,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
 
   if (!data?.initialized) {
     return (
-      <main className="mx-auto max-w-[900px] px-4 py-8 sm:px-6 lg:px-8">
+      <main className="workspace-page mx-auto max-w-[900px] px-4 py-8 sm:px-6 lg:px-8">
         <p className="mb-2 text-xs font-medium text-primary">PERSONA · 需你确认才改变</p>
         <h1 className="text-2xl font-semibold tracking-tight">建立个人编辑档案</h1>
         <p className="mt-1 text-sm text-muted-foreground">只写入已确认的规则；职业经历等未知信息保持空白。</p>
@@ -187,7 +187,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
 
   return (
     <>
-      <main className="mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="workspace-page mx-auto max-w-[1180px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-6">
           <p className="mb-2 text-xs font-medium text-primary">PERSONA · 需你确认才改变</p>
           <h1 className="text-2xl font-semibold tracking-tight">先确认新的偏好</h1>
@@ -323,7 +323,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
       </main>
 
       <Sheet open={selectedSuggestion !== null} onOpenChange={(open) => !open && setSelectedSuggestion(null)}>
-        <SheetContent className="flex w-full flex-col sm:max-w-xl">
+        <SheetContent className="flex flex-col data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>确认偏好建议</SheetTitle>
             <SheetDescription>接受后才会写入稳定规则。</SheetDescription>
@@ -357,7 +357,7 @@ export function PersonaWorkspace({ result }: { result: DataResult<PersonaData> }
       </Sheet>
 
       <Sheet open={exampleOpen} onOpenChange={setExampleOpen}>
-        <SheetContent className="flex w-full flex-col sm:max-w-xl">
+        <SheetContent className="flex flex-col data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           <SheetHeader>
             <SheetTitle>添加真实样本</SheetTitle>
             <SheetDescription>保存你认可的最终稿或需要避免的反例。</SheetDescription>

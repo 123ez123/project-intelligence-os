@@ -78,6 +78,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
   const [detailError, setDetailError] = useState<string | null>(null);
   const [items, setItems] = useState(result.data?.items ?? []);
   const [saving, setSaving] = useState(false);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const detailRequestId = useRef(0);
 
   const visibleItems = useMemo(() => {
@@ -99,6 +100,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     setSelected(project);
     setDetail(null);
     setDetailError(null);
+    setActionNotice(null);
     if (!result.apiBaseUrl) return;
     setDetailLoading(true);
     try {
@@ -123,22 +125,30 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
     setDetail(null);
     setDetailError(null);
     setDetailLoading(false);
+    setActionNotice(null);
   }
 
   async function saveProject() {
     if (!selected || !result.apiBaseUrl || selected.favorite) return;
     setSaving(true);
+    setActionNotice(null);
     try {
       const response = await fetch(`${result.apiBaseUrl}/api/v1/projects/${selected.id}/actions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'SAVE' }),
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        setActionNotice('收藏没有保存，项目状态保持不变。');
+        return;
+      }
       const updated = (await response.json()) as ProjectItem;
       setItems((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setSelected(updated);
       setDetail((current) => (current ? { ...current, ...updated } : current));
+      setActionNotice('已收藏，可在“收藏”筛选中找到。');
+    } catch {
+      setActionNotice('暂时无法连接后端，项目状态保持不变。');
     } finally {
       setSaving(false);
     }
@@ -146,7 +156,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
 
   return (
     <>
-      <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="workspace-page mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <p className="mb-2 text-xs font-medium text-primary">PROJECTS</p>
@@ -206,7 +216,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
                   key={project.id}
                   type="button"
                   onClick={() => openProject(project)}
-                  className="group grid w-full gap-3 px-4 py-4 text-left transition-colors hover:bg-white/[0.025] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 lg:grid-cols-[minmax(0,1fr)_110px_100px_118px_44px] lg:items-center lg:gap-0"
+                  className="interactive-row group grid w-full gap-3 px-4 py-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 lg:grid-cols-[minmax(0,1fr)_110px_100px_118px_44px] lg:items-center lg:gap-0"
                 >
                   <div className="min-w-0 pr-6">
                     <div className="flex items-center gap-2">
@@ -237,7 +247,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
       </main>
 
       <Sheet open={selected !== null} onOpenChange={(open) => !open && closeProject()}>
-        <SheetContent className="w-full gap-0 sm:max-w-xl">
+        <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
           {selected ? (
             <>
               <SheetHeader className="border-b border-border px-5 py-5 pr-14">
@@ -322,6 +332,7 @@ export function ProjectsWorkspace({ result }: { result: DataResult<ProjectListRe
                 </a>
               </div>
               <SheetFooter className="border-t border-border p-4">
+                {actionNotice ? <output aria-live="polite" className="mr-auto text-xs text-muted-foreground">{actionNotice}</output> : null}
                 <Button onClick={saveProject} disabled={!result.apiBaseUrl || saving || selected.favorite}>
                   {selected.favorite ? <Check data-icon="inline-start" /> : <Bookmark data-icon="inline-start" />}
                   {selected.favorite ? '已收藏' : saving ? '保存中' : '收藏项目'}

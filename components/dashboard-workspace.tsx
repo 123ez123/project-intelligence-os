@@ -29,9 +29,10 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
     { label: 'AI 成本', value: `¥${cost.toFixed(2)}`, icon: CircleDollarSign },
   ];
   const automation = data?.automation;
+  const automationRunning = automation?.runner_state === 'RUNNING';
 
   return (
-    <main className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+    <main className="workspace-page mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-2">
@@ -56,7 +57,7 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
       {data ? (
         <section className="mb-4 grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card lg:grid-cols-4" aria-label="今日状态">
           {summaryItems.map(({ label, value, icon: Icon }, index) => (
-            <div key={label} className={`px-4 py-4 ${index > 0 ? 'border-l border-border' : ''} ${index > 1 ? 'border-t lg:border-t-0' : ''}`}>
+            <div key={label} className={`workspace-reveal px-4 py-4 ${index > 0 ? 'border-l border-border' : ''} ${index > 1 ? 'border-t lg:border-t-0' : ''}`} style={{ animationDelay: `${index * 35}ms` }}>
               <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                 <Icon className="size-3.5" aria-hidden="true" /> {label}
               </div>
@@ -76,7 +77,8 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
         <section className="rounded-lg border border-border bg-card px-5 py-10 text-center">
           <DatabaseZap className="mx-auto mb-3 size-5 text-primary" aria-hidden="true" />
           <h2 className="text-sm font-medium">尚未发现项目</h2>
-          <p className="mt-1 text-xs text-muted-foreground">运行 GitHub Discovery 后，值得判断的结果会出现在这里。</p>
+          <p className="mt-1 text-xs text-muted-foreground">{automation?.message || '运行 Discovery 后，值得判断的结果会出现在这里。'}</p>
+          <Link href="/settings" className={cn(buttonVariants({ variant: 'outline' }), 'mt-5')}>检查采集状态</Link>
         </section>
       ) : (
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(300px,.55fr)]">
@@ -89,7 +91,7 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
                 <Link
                   key={project.id}
                   href="/projects"
-                  className="group grid gap-3 px-4 py-4 transition-colors hover:bg-white/[0.025] lg:grid-cols-[minmax(0,1fr)_100px_100px_44px] lg:items-center lg:gap-0"
+                  className="interactive-row group grid gap-3 px-4 py-4 lg:grid-cols-[minmax(0,1fr)_100px_100px_44px] lg:items-center lg:gap-0"
                 >
                   <div className="min-w-0 pr-5">
                     <div className="flex items-center gap-2">
@@ -139,7 +141,7 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
                 <span className="font-mono text-xs text-muted-foreground">/ ¥{budget.toFixed(2)}</span>
               </div>
               <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/8">
-                <span className="block h-full rounded-full bg-primary" style={{ width: `${budgetPercent}%` }} />
+                <span className="block h-full rounded-full bg-primary transition-[width] duration-500 ease-out" style={{ width: `${budgetPercent}%` }} />
               </div>
               {!data.provider_configured ? <p className="mt-3 text-xs text-amber-200">LLM Provider 尚未配置</p> : null}
             </section>
@@ -150,9 +152,10 @@ export function DashboardWorkspace({ result }: { result: DataResult<DashboardDat
               </div>
               <p className="mt-3 text-sm text-slate-200">{data.latest_job ? `${data.latest_job.job_type} Job 已完成` : '暂无已完成 Job'}</p>
               {automation ? (
-                <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-xs">
-                  <span className={automation.status === 'ATTENTION' ? 'text-amber-200' : 'text-muted-foreground'}>
-                    {automation.message}
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3 text-xs" aria-live="polite">
+                  <span className={`flex min-w-0 items-center gap-2 ${automation.status === 'ATTENTION' ? 'text-amber-200' : 'text-muted-foreground'}`}>
+                    <span className={`status-dot ${automationRunning ? 'status-dot-running' : automation.status === 'ATTENTION' ? 'bg-amber-300' : 'bg-muted-foreground/60'}`} aria-hidden="true" />
+                    <span>{automation.message}</span>
                   </span>
                   <span className="font-mono text-muted-foreground">{automation.source_count} 源</span>
                 </div>
