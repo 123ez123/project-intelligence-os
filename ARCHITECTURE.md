@@ -10,7 +10,7 @@
 - Phase 9 已增加 RunningHub ImageProvider、异步 Generated Asset、GPU 批准闸门和成本追踪；Phase 17/18 又增加了可选对象存储归档、数据库租约和独立补偿命令；Phase 25 提供本地原子存储与 owner 隔离安全预览。Phase 29 已在 Docker 29.7.2 与固定 Python 基础镜像中完成一次真实项目 L2；官方测试失败仍作为失败证据保存，不以流程 Job 成功冒充测试通过。
 - Phase 12 已增加 HN/Reddit 官方 API Adapter、跨来源 URL 去重和数据库持久化 Scheduler；真实连续运行仍待 Phase 13 取证。
 - Phase 28 已在本机 PostgreSQL 16.15 的两个独立测试库完成 base/head 升级、存量草稿回填、完整降级/重升级、Schema 对齐、约束/索引和应用层 owner 隔离验收；它不等于生产/Supabase 或 3–7 天运行验收。
-- Phase 30 使用固定 detached Worktree、独立 PostgreSQL 库和独立 LaunchAgent 开始 7 天真实 Scheduler 观察；它只执行 GitHub/HN/Reddit Discovery，不启动 HTTP 端口，也不配置 LLM、RunningHub、L2 或发布能力。观察未结束前仍不能声称连续运行已验收。
+- Phase 30 已用固定 detached Worktree、独立 PostgreSQL 库和独立 LaunchAgent 完成 7 天真实 Scheduler 观察；它只执行 GitHub/HN/Reddit Discovery，不启动 HTTP 端口，也不配置 LLM、RunningHub、L2 或发布能力。GitHub/HN 连续成功，Reddit 因未配置 OAuth 连续明确失败；完整证据见 `docs/PHASE_30_FINAL_OBSERVATION_ACCEPTANCE.md`。
 
 ## 2. Proposed Architecture
 

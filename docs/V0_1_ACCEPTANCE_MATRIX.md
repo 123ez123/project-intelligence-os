@@ -1,6 +1,6 @@
 # V0.1 26 项验收矩阵
 
-更新日期：2026-09-01
+更新日期：2026-09-11
 
 状态含义：
 
@@ -9,12 +9,12 @@
 - `IMPLEMENTED_PENDING_REAL`：实现已完成，仍需连续运行或真实基础设施验收。
 - `BLOCKED_EXTERNAL`：缺少用户授权、凭据或本机基础设施，不能安全代替。
 
-当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成；Phase 29 已用 Docker 29.7.2、固定 Python 镜像和 GitHub 只读 Token 完成一个真实项目的 L1→L2 与 PostgreSQL 证据保存。该项目官方测试失败，系统没有将流程 Job 成功冒充测试通过。Phase 30 已启动固定 commit、独立 PostgreSQL、独立日志和 LaunchAgent 的 7 天 Discovery 观察；首轮 GitHub/HN 成功、Reddit 因未配置 OAuth 明确失败，尚未完成连续运行验收。生产/Supabase 部署与连续运行仍未验收。
+当前实现里程碑：Phase 28 真实 PostgreSQL 迁移验收已完成；Phase 29 已用 Docker 29.7.2、固定 Python 镜像和 GitHub 只读 Token 完成一个真实项目的 L1→L2 与 PostgreSQL 证据保存。该项目官方测试失败，系统没有将流程 Job 成功冒充测试通过。Phase 30 已完成固定 commit、独立 PostgreSQL、独立日志和 LaunchAgent 的 7 天 Discovery 观察：GitHub/HN 连续成功，Reddit 因未配置 OAuth 连续明确失败；没有任何 Provider 用量或非 Discovery Job。生产/Supabase 部署与 Reddit OAuth 成功采集仍未验收。
 
 | # | 正式成功标准 | 当前状态 | 可追溯证据 / 剩余缺口 |
 |---:|---|---|---|
-| 1 | 每天无人值守自动发现项目 | IMPLEMENTED_PENDING_REAL | Phase 30 已在固定 Worktree/独立 PostgreSQL 启动 7 天只读 Discovery 观察；首轮 GitHub 30 条、HN 3 条成功。结束前仍需连续心跳、每日任务和优雅停止记录；Reddit OAuth 仍未配置。见 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`。 |
-| 2 | GitHub / HN / Reddit 进入统一 Candidate | CONTROLLED_VERIFIED | 三个 Adapter 共用 `Candidate`；GitHub/HN 已真实公开读取，Reddit OAuth/Schema 通过模拟 HTTP，仍缺用户 OAuth 凭据。 |
+| 1 | 每天无人值守自动发现项目 | REAL_VERIFIED | Phase 30 固定环境已完成 7 个每日 Discovery 周期并正常退出：GitHub/HN 各成功 7 次，共保存 45 个 Project；`stopped_at`、21 个终结 Job、零 Provider 用量与零成本均已查证。Reddit OAuth 仍未配置，单独列为 #2 的缺口。见 `docs/PHASE_30_FINAL_OBSERVATION_ACCEPTANCE.md`。 |
+| 2 | GitHub / HN / Reddit 进入统一 Candidate | PARTIALLY_REAL_VERIFIED | 三个 Adapter 共用 `Candidate`；Phase 30 已连续 7 天真实运行 GitHub/HN，Reddit 因缺 OAuth 连续以受控配置错误失败。Reddit OAuth/Schema 通过模拟 HTTP，但仍缺真实 OAuth 验收。 |
 | 3 | 同一项目正确去重 | REAL_VERIFIED | `glukicov/slideops` 真实从 HN 和 GitHub 进入同一 Project；Phase 28 又在 PostgreSQL 上验证同 owner 跨源合并为 1 Project / 2 Source，不同 owner 可保留各自 Project。 |
 | 4 | 程序规则先过滤 | REAL_VERIFIED | HN 真实 40 条中程序规则先过滤 34 条；GitHub 小范围真实查询 5 条过滤 3 条，后续 AI 只处理所选项目。 |
 | 5 | AI Initial Screening 工作 | REAL_VERIFIED | `deepseek-v4-flash` 真实闭环初筛返回严格 Schema；2,067 输入 / 129 输出 Token，决策 `WATCH`。 |
@@ -36,10 +36,10 @@
 | 21 | GPU / 昂贵任务需批准 | REAL_VERIFIED | 本次图片先持久化为 `WAITING_APPROVAL`，使用用户明确计费授权转 `QUEUED` 后才提交一次。 |
 | 22 | 高风险代码不因高分直接执行 | CONTROLLED_VERIFIED | Security Policy 高于评分，L2 三道闸门测试通过。 |
 | 23 | 每日 AI 成本硬上限 | CONTROLLED_VERIFIED | 请求前预留、超限等待批准、异常保守记账已测。 |
-| 24 | 重启后关键 Job 状态不丢失 | CONTROLLED_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Phase 28 证明 Job 可在 PostgreSQL 创建/完成/读回，但仍需 3–7 天生产进程记录。 |
+| 24 | 重启后关键 Job 状态不丢失 | REAL_VERIFIED | DB Job、lease 恢复、Scheduler 游标、错过周期单次补跑、心跳接管和优雅停止测试通过；Phase 30 又以独立 PostgreSQL 证明 7 天 Discovery 周期、最终 `stopped_at` 与全部终结 Job 可真实读回。该证据不等于生产/Supabase 高可用。 |
 | 25 | 重复请求不重复高额付费 | CONTROLLED_VERIFIED | Phase 28 在 PostgreSQL 上确认 request/dedupe 唯一约束和重复 Job 复用原记录；图片未知提交、原子领取和跨 owner 冲突边界继续由受控测试覆盖。 |
 | 26 | 核心页面遵守 DESIGN.md | REAL_VERIFIED | 真实试航库下，Dashboard 首位显示 SlideOps、相关度 75、待审核 1 和成本 ¥0.17；Content Drawer 显示 `L1/C`、质量通过、不会自动发布和本地安全图片预览。 |
 
 ## 当前结论
 
-真实单次业务闭环已在 Phase 27 贯通，Phase 28 又补齐本机真实 PostgreSQL 迁移、降级保护、Schema 和 owner 隔离证据，Phase 29 已补真实 Docker L2 的失败证据保存，Phase 30 正在进行固定环境的连续 Scheduler 观察。这不等于生产/Supabase 部署或连续稳定性；V0.1 仍不能宣布最终完成，Telegram、Reddit OAuth 成功和 3–7 天连续运行仍依赖各自授权或证据。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`、`docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`、`docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md` 和 `docs/PHASE_30_FIXED_OBSERVATION_ENVIRONMENT.md`。
+真实单次业务闭环已在 Phase 27 贯通，Phase 28 又补齐本机真实 PostgreSQL 迁移、降级保护、Schema 和 owner 隔离证据，Phase 29 已补真实 Docker L2 的失败证据保存，Phase 30 已完成固定环境下 7 天的连续 Discovery Scheduler 观察。这不等于生产/Supabase 部署或完整 V0.1 发布；真实 Telegram 双向交互、Reddit OAuth 成功采集和生产部署仍依赖各自授权或证据。详细证据见 `docs/PHASE_27_REAL_E2E_PILOT.md`、`docs/PHASE_28_REAL_POSTGRESQL_MIGRATION_ACCEPTANCE.md`、`docs/PHASE_29_REAL_DOCKER_L2_ACCEPTANCE.md` 和 `docs/PHASE_30_FINAL_OBSERVATION_ACCEPTANCE.md`。

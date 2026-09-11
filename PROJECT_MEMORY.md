@@ -63,9 +63,9 @@ V0.1 目标是验证从自动发现到人工审核内容的可信闭环。
 - AI 生图默认通过可替换 ImageProvider 的 RunningHubProvider；数据/文字信息卡用 HTML/React/Template Renderer。
 - Daily AI Budget 默认不超过 ¥10；GPU 自动预算为 ¥0。
 
-**当前实现里程碑：Phase 31 已受控补强 L2 运行期资源采样、退出状态和实际 Docker 限制的结构化证据；Phase 29 已完成一次真实 Docker L2 受控执行与 PostgreSQL 证据保存，但该项目官方测试失败，不能冒充通过。资源限制的真实触发仍待单独验收。**
+**当前实现里程碑：Phase 30 已完成固定环境中的 7 天真实 Discovery Scheduler 观察：GitHub/HN 各连续成功 7 次，Reddit 因未配置 OAuth 连续明确失败；没有非 Discovery Job、Provider 用量或成本。Phase 31 已受控补强 L2 运行期资源采样、退出状态和实际 Docker 限制的结构化证据；Phase 29 已完成一次真实 Docker L2 受控执行与 PostgreSQL 证据保存，但该项目官方测试失败，不能冒充通过。资源限制的真实触发仍待单独验收。**
 
-完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环；Phase 28 又在两个独立 PostgreSQL 测试库验证了 13 个 Alembic revision、31 张表、约束/索引、存量草稿回填、完整降级和应用层 owner 隔离。当前仍没有用户真实编辑、真实 Docker L2、生产/Supabase PostgreSQL 部署或 3–7 天连续运行证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
+完整可信闭环之上，已补齐 Hacker News、Reddit、跨来源去重、数据库持久化 Scheduler、生成图片的本地永久归档路径，以及能区分未配置、连接失败和真实无数据的工作台空状态。Phase 27 已在独立 SQLite 试航库贯通一次真实端到端闭环；Phase 28 又在两个独立 PostgreSQL 测试库验证了 13 个 Alembic revision、31 张表、约束/索引、存量草稿回填、完整降级和应用层 owner 隔离；Phase 29 已补真实 Docker L2，Phase 30 已补 7 天 Discovery Scheduler 观察。当前仍没有生产/Supabase PostgreSQL 部署、真实 S3/R2、Reddit OAuth 成功采集或生产级高可用/备份恢复证据。S3/R2 只作为未来线上部署选项，不是当前本地运行前置条件。
 
 # 5. Current State
 
@@ -396,3 +396,10 @@ V0.1 明确不做：
 - 实现决定：在创建 Web/API 前先验证数据库配置、可达性和迁移 head；占位密码不冒充配置，失败只输出可操作的简短中文结论。
 - 安全决定：诊断仍只返回布尔状态；数据库密码不放进 argv，不输出连接串或原始异常。
 - 审核事实：2026-09-03 用 `pip-audit` 审核当前 Python 环境，未发现已知依赖漏洞；后端全量 `202 passed`，前端 Lint/生产构建和 npm 安全审计通过。该安全结论只代表当时漏洞库。详见 `docs/PHASE_47_STARTUP_DIAGNOSTICS_ACCEPTANCE.md`。
+
+# Phase 30：7 天 Discovery Scheduler 最终验收（2026-09-11）
+
+- 查证事实：固定 Worktree 的 LaunchAgent 已在计划窗口后以退出码 `0` 自行结束；PostgreSQL 保存了最终心跳和 `stopped_at`，9 月 2 日至 8 日共完成 21 个 Discovery Job。
+- 查证事实：GitHub/HN 各成功 7 次，共创建 45 个 Project；Reddit 7 次均以 `REDDIT_CONFIGURATION_REQUIRED` 失败。`provider_usage` 为 0、没有非 Discovery 或未完成 Job、任务成本合计为 0，stderr 日志为 0B。
+- 结论：GitHub/HN 的 7 天无人值守 Discovery Scheduler 已 `REAL_VERIFIED`；Reddit 成功采集仍需用户 OAuth，不能因明确失败而冒充完成。
+- 证据保留：独立数据库、日志、LaunchAgent 和锁定 Worktree 均保留，不重启或删除。完整报告见 `docs/PHASE_30_FINAL_OBSERVATION_ACCEPTANCE.md`。
