@@ -13,7 +13,9 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # `.env.hermes` 是本机 Hermes 只读桥的独立凭据文件，后加载以便
+        # 不把低权限 Token 混进主 `.env`。两者都由 Git 忽略。
+        env_file=(".env", ".env.hermes"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -30,6 +32,10 @@ class Settings(BaseSettings):
     app_owner_display_name: str = "Owner"
     # 生产环境未配置时，受保护 API 会安全失败；开发环境允许本机无 Token 调试。
     api_access_token: str | None = None
+    # Hermes 只能使用这枚独立 Token 调用 `/api/v1/hermes/*` 的只读接口，
+    # 不接受工作台 Bearer Token，避免聊天入口意外获得完整 API 权限。
+    hermes_access_token: str | None = None
+    hermes_api_base_url: str = "http://127.0.0.1:8040"
 
     job_default_max_retries: int = Field(default=2, ge=0, le=10)
     job_lease_timeout_seconds: int = Field(default=900, ge=30, le=86400)

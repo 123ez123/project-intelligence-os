@@ -403,3 +403,9 @@ V0.1 明确不做：
 - 查证事实：GitHub/HN 各成功 7 次，共创建 45 个 Project；Reddit 7 次均以 `REDDIT_CONFIGURATION_REQUIRED` 失败。`provider_usage` 为 0、没有非 Discovery 或未完成 Job、任务成本合计为 0，stderr 日志为 0B。
 - 结论：GitHub/HN 的 7 天无人值守 Discovery Scheduler 已 `REAL_VERIFIED`；Reddit 成功采集仍需用户 OAuth，不能因明确失败而冒充完成。
 - 证据保留：独立数据库、日志、LaunchAgent 和锁定 Worktree 均保留，不重启或删除。完整报告见 `docs/PHASE_30_FINAL_OBSERVATION_ACCEPTANCE.md`。
+
+# Phase 48：Hermes 微信只读桥（2026-09-12）
+
+- 实现决定：新增独立 `HERMES_ACCESS_TOKEN` 与 `/api/v1/hermes/*` 只读边界；它不接受工作台 Bearer Token，只返回系统简报和 owner 隔离的项目搜索摘要，不提供执行、生成、发布或数据库访问。
+- 安全决定：Hermes `weixin2` 配置只启用 `project-intelligence-readonly` MCP 的两个工具；微信端通用终端、文件、浏览器、代码执行、生图、调度和电脑控制工具已关闭，避免聊天入口获得任意本机能力。
+- 查证事实：MCP stdio 连接成功并发现恰好两个工具；Gateway 已重启并恢复运行。当前本机项目 API 因数据库配置/连接/迁移未通过而未启动，真实微信回包仍 `BLOCKED_LOCAL_RUNTIME`，不能冒充完成。详见 `docs/PHASE_48_HERMES_READONLY_BRIDGE.md`。

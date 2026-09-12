@@ -212,6 +212,40 @@ class SystemHealthResponse(BaseModel):
     telegram_status: Literal["HEALTHY", "ATTENTION", "NOT_CONFIGURED", "NO_DATA"]
 
 
+class HermesProjectRead(BaseModel):
+    """聊天入口所需的最小项目事实，不返回完整研究、日志或 Provider 数据。"""
+
+    id: str
+    title: str
+    description: str | None
+    canonical_url: str
+    sources: list[str]
+    relevance_score: int | None
+    relevance_reason: str | None
+    trend_score: int | None
+    test_level: TestLevel | None
+    test_status: JobStatus | None
+    test_confidence: TestConfidence | None
+    official_test_result: str | None
+    test_conclusion: str | None
+
+
+class HermesProjectSearchResponse(BaseModel):
+    items: list[HermesProjectRead]
+    total: int = Field(ge=0)
+
+
+class HermesBriefResponse(BaseModel):
+    """给 Hermes 的首页摘要；先给判断，细节由项目搜索按需读取。"""
+
+    system_status: Literal["HEALTHY", "ATTENTION", "STOPPED", "NOT_STARTED"]
+    system_reason: str
+    waiting_approval: int = Field(ge=0)
+    pending_content_review: int = Field(ge=0)
+    today_ai_cost_cny: Decimal = Field(ge=0)
+    top_projects: list[HermesProjectRead]
+
+
 class TelegramConnectionStatusResponse(BaseModel):
     """无凭据、无消息正文的 Telegram 连接结论。"""
     status: Literal["CONFIGURED_UNVERIFIED", "POLLING_VERIFIED", "WEBHOOK_UNVERIFIED", "NEEDS_ATTENTION"]
